@@ -26,7 +26,7 @@ use world_common::*;
 /// `4309d71` (branch `feat/world-abi-v1-revisions`, recorded in
 /// `abi/README.md`).
 const DOL_ABI_TOML_SHA256: &str =
-    "d6cc2e6c218f7254151baa0581aa1d8bc6ad4bfc7ffad9ba63024f2109601d60";
+    "78f292c085346dcb7a33009313029f3a38723a7da45a08fd4b31f75009dc8dca";
 /// SHA-256 of univrs-dol `worlds/conformance/abi/fixtures.json` at the same
 /// commit.
 const DOL_FIXTURES_SHA256: &str =

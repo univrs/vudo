@@ -4,10 +4,10 @@ These two files are byte-for-byte copies from univrs-dol. Do not edit them here.
 
 | file | univrs-dol source | SHA-256 |
 |------|-------------------|---------|
-| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `d6cc2e6c218f7254151baa0581aa1d8bc6ad4bfc7ffad9ba63024f2109601d60` |
+| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `78f292c085346dcb7a33009313029f3a38723a7da45a08fd4b31f75009dc8dca` |
 | `fixtures.json` | `worlds/conformance/abi/fixtures.json` | `6c92ca6c40fb4db5765497f55d5a4b2b47a5ebda4de93e820e157605f4ac5fb8` |
 
-They were copied from univrs-dol branch `feat/world-abi-v1-revisions` at commit `4309d71df3a6fd9e158eabfc1e44067817f1d7e3`, the ABI review revision: handle layout `index:u16 | generation:u10 | family:u6` with host-wide owner-tracked slot tables, `-11 SIGNATURE_INVALID`, `host_frame_reset` excluded for good, and 83 fixtures.
+They were copied from univrs-dol branch `feat/world-abi-v1-revisions` at commit `8f01c7ecc54150ac480c7de007e0c9bd5ae11059`, the ABI review revision: handle layout `index:u16 | generation:u10 | family:u6` with host-wide owner-tracked slot tables, `-11 SIGNATURE_INVALID`, `host_frame_reset` excluded for good, and 83 fixtures.
 
 ## What uses them
 
