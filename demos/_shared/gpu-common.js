@@ -14,7 +14,9 @@
 // * RenderLight.vector for a directional light is the direction the light
 //   travels (glTF), so the surface-to-light vector is its negation.
 // * Front faces are counter-clockwise (glTF); back faces are culled.
-// * Only the first directional light is shaded; point lights are ignored.
+// * sceneUniforms/itemUniforms (P4) shade only the first directional light;
+//   the P5 instanced pipeline below (frameUniforms) shades up to 4
+//   directional and 16 point lights.
 
 /** Byte offsets from `[world_v1.records]` in vudo-world-v1.toml. */
 export const OFFSETS = Object.freeze({
@@ -89,7 +91,7 @@ export function decodeMaterial(d) {
 /**
  * @typedef {{mesh:number, material:number, translation:number[], rotation:number[], scale:number[]}} Item
  * @typedef {{kind:number, color:number[], vector:number[], intensity:number, range:number}} Light
- * @typedef {{frameId:bigint, view:number[], projection:number[], alpha:number, items:Item[], lights:Light[]}} Packet
+ * @typedef {{frameId:bigint, cameraSector:bigint[], view:number[], projection:number[], alpha:number, items:Item[], lights:Light[]}} Packet
  */
 
 /** RenderPacket v1 -> plain object. @param {Uint8Array} b @returns {Packet} */
@@ -101,6 +103,7 @@ export function decodePacket(b) {
   const light0 = item0 + items * O.item.size;
   return {
     frameId: dv.getBigUint64(O.packet.frame_id, true),
+    cameraSector: [0, 1, 2].map((k) => dv.getBigInt64(O.packet.camera_sector + 8 * k, true)),
     view: f32s(dv, O.packet.view_matrix, 16),
     projection: f32s(dv, O.packet.projection_matrix, 16),
     alpha: dv.getFloat32(O.packet.interpolation_alpha, true),
@@ -250,4 +253,187 @@ export function cssColor(css) {
   if (!m) return [0.04, 0.04, 0.035, 1];
   const n = parseInt(m[1], 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, 1];
+}
+
+// ---------------------------------------------------------------------------
+// P5 instanced pipeline (shared by both backends, tested by godseye/run.mjs)
+// ---------------------------------------------------------------------------
+//
+// Items are batched by (mesh, material) in first-appearance order, opaque
+// and mask batches before blend batches, and drawn with one instanced call
+// per batch. Per-instance data is 12 floats (48 B):
+//   [tx, ty, tz, emissive, qx, qy, qz, qw, sx, sy, sz, highlight]
+// The vertex shader rebuilds T * R * S from it; the normal uses R * S^-1,
+// which is the inverse-transpose of R * S.
+//
+// Host presentation choices (§14.1: the host decides how to render), all
+// documented in demos/README.md:
+// * Point lights are shaded with the glTF KHR_lights_punctual falloff,
+//   intensity / d^2 with the range window when range > 0.
+// * An item whose bounding sphere contains a point light is drawn
+//   self-lit (emissive): a star mesh around its own light would otherwise
+//   be lit from the inside and show black.
+// * Depth is logarithmic in view distance (gl_FragDepth / frag_depth), so
+//   one frame can hold a 1 m avatar and a 1e10 m system without z-fighting.
+//   Clipping still uses the packet's projection matrix.
+
+/** Instance stride in floats. */
+export const INSTANCE_FLOATS = 12;
+export const MAX_DIR_LIGHTS = 4;
+export const MAX_POINT_LIGHTS = 16;
+/** Frame uniform size in floats (see frameUniforms). */
+export const FRAME_FLOATS = 16 + 16 + 4 + 4 + 4 + 4 + MAX_DIR_LIGHTS * 8 + MAX_POINT_LIGHTS * 8;
+
+/** Radius of a decoded mesh's bounding sphere about its origin. @param {Float32Array} v interleaved 8-float vertices */
+export function meshRadius(v) {
+  let r = 0;
+  for (let i = 0; i < v.length; i += 8) r = Math.max(r, Math.hypot(v[i], v[i + 1], v[i + 2]));
+  return r;
+}
+
+/**
+ * Near and far planes of a [0, 1]-depth right-handed perspective matrix,
+ * or null for anything else (orthographic: log depth is not used).
+ * @param {ArrayLike<number>} p
+ */
+export function perspectivePlanes(p) {
+  if (Math.abs(p[11] + 1) > 1e-6 || p[15] !== 0) return null;
+  const n = p[14] / p[10];
+  const f = Math.abs(p[10] + 1) < 1e-12 ? Infinity : p[14] / (p[10] + 1);
+  return n > 0 && f > n ? { near: n, far: f } : null;
+}
+
+/**
+ * @typedef {{mesh:number, material:number, first:number, count:number, blend:boolean}} Batch
+ * @typedef {{alphaMode:number}} MatInfo
+ * @typedef {{radius:number}} MeshInfo
+ */
+
+/**
+ * Groups a decoded packet's items into instanced batches. Items whose mesh
+ * or material the backend does not know (never happens after validation,
+ * but a backend attached late may miss one) are skipped.
+ * @param {Packet} p
+ * @param {(h:number) => MeshInfo|undefined} meshOf
+ * @param {(h:number) => MatInfo|undefined} matOf
+ * @param {{highlight?: number}} [opts] index of the item to highlight, -1 none
+ * @returns {{batches: Batch[], data: Float32Array, drawn: number}}
+ */
+export function buildBatches(p, meshOf, matOf, opts = {}) {
+  const points = p.lights.filter((l) => l.kind === 2).slice(0, MAX_POINT_LIGHTS);
+  /** @type {Map<string, {mesh:number, material:number, blend:boolean, items:number[]}>} */
+  const groups = new Map();
+  p.items.forEach((it, i) => {
+    const m = matOf(it.material);
+    if (!meshOf(it.mesh) || !m) return;
+    const k = `${it.mesh}:${it.material}`;
+    let g = groups.get(k);
+    if (!g) groups.set(k, g = { mesh: it.mesh, material: it.material, blend: m.alphaMode === 2, items: [] });
+    g.items.push(i);
+  });
+  const ordered = [...groups.values()].sort((a, b) => Number(a.blend) - Number(b.blend));
+  let total = 0;
+  for (const g of ordered) total += g.items.length;
+  const data = new Float32Array(total * INSTANCE_FLOATS);
+  /** @type {Batch[]} */
+  const batches = [];
+  let at = 0;
+  for (const g of ordered) {
+    const radius = /** @type {MeshInfo} */ (meshOf(g.mesh)).radius;
+    batches.push({ mesh: g.mesh, material: g.material, first: at, count: g.items.length, blend: g.blend });
+    for (const i of g.items) {
+      const it = p.items[i];
+      const [tx, ty, tz] = it.translation;
+      const bound = radius * Math.max(Math.abs(it.scale[0]), Math.abs(it.scale[1]), Math.abs(it.scale[2])) * 1.05;
+      let emissive = 0;
+      for (const l of points) {
+        const dx = l.vector[0] - tx, dy = l.vector[1] - ty, dz = l.vector[2] - tz;
+        if (dx * dx + dy * dy + dz * dz <= bound * bound) { emissive = 1; break; }
+      }
+      const o = at * INSTANCE_FLOATS, q = it.rotation, sc = it.scale;
+      data[o] = tx; data[o + 1] = ty; data[o + 2] = tz; data[o + 3] = emissive;
+      data[o + 4] = q[0]; data[o + 5] = q[1]; data[o + 6] = q[2]; data[o + 7] = q[3];
+      data[o + 8] = sc[0]; data[o + 9] = sc[1]; data[o + 10] = sc[2]; data[o + 11] = i === opts.highlight ? 1 : 0;
+      at++;
+    }
+  }
+  return { batches, data, drawn: total };
+}
+
+/**
+ * Frame uniforms for the instanced pipeline (FRAME_FLOATS floats):
+ *   0  viewProj (mat4)
+ *  16  invViewRotProj (mat4): clip -> world direction, for the background
+ *  32  eye (xyz, 1)
+ *  36  ambient (rgb, background mode: 0 clear colour, 1 space)
+ *  40  counts (dir lights, point lights, log-depth coefficient, 0)
+ *  44  clear colour (rgb, 1)
+ *  48  dir lights x4: toward-light (xyz, 0), colour x intensity (rgb, 0)
+ *  80  point lights x16: position (xyz, range), colour x intensity (rgb, 0)
+ * @param {Packet} p
+ * @param {{glDepth?: boolean, ambient?: number, background?: number, clear?: number[]}} [opts]
+ */
+export function frameUniforms(p, opts = {}) {
+  const proj = opts.glDepth ? zeroOneToGl(p.projection) : Float32Array.from(p.projection);
+  const out = new Float32Array(FRAME_FLOATS);
+  out.set(mul4(proj, p.view), 0);
+  const rot = Float32Array.from(p.view);
+  rot[12] = 0; rot[13] = 0; rot[14] = 0;
+  out.set(invert4(mul4(proj, rot)), 16);
+  const inv = invert4(p.view);
+  out.set([inv[12], inv[13], inv[14], 1], 32);
+  const amb = opts.ambient ?? AMBIENT;
+  out.set([amb, amb, amb, opts.background ?? 0], 36);
+  const planes = perspectivePlanes(p.projection);
+  const far = planes ? (Number.isFinite(planes.far) ? planes.far : 1e12) : 0;
+  const dirs = p.lights.filter((l) => l.kind === 1).slice(0, MAX_DIR_LIGHTS);
+  const points = p.lights.filter((l) => l.kind === 2).slice(0, MAX_POINT_LIGHTS);
+  out.set([dirs.length, points.length, far ? 1 / Math.log2(far + 1) : 0, 0], 40);
+  const c = opts.clear ?? [0.06, 0.06, 0.05, 1];
+  out.set([c[0], c[1], c[2], 1], 44);
+  dirs.forEach((l, i) => {
+    const n = Math.hypot(...l.vector) || 1;
+    out.set([-l.vector[0] / n, -l.vector[1] / n, -l.vector[2] / n, 0, l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, 0], 48 + 8 * i);
+  });
+  points.forEach((l, i) => {
+    out.set([l.vector[0], l.vector[1], l.vector[2], l.range, l.color[0] * l.intensity, l.color[1] * l.intensity, l.color[2] * l.intensity, 0], 48 + 8 * MAX_DIR_LIGHTS + 8 * i);
+  });
+  return out;
+}
+
+/** Eye position (camera-sector-relative metres) of a rigid view matrix: -R^T t. @param {ArrayLike<number>} v */
+export function viewEye(v) {
+  return [0, 1, 2].map((k) => -(v[4 * k] * v[12] + v[4 * k + 1] * v[13] + v[4 * k + 2] * v[14]));
+}
+
+/**
+ * Index of the packet item drawn for the point at camera-sector-relative
+ * position `rel` (metres), or -1. Puts the selection highlight on the item
+ * an InspectorFrame record describes.
+ *
+ * Matching is by direction from the eye, not by position: a guest may draw
+ * far bodies distance-compressed (the orrery moves a point at eye distance
+ * d > R to R(1 + ln(d/R)) along the same ray), which keeps the ray but not
+ * the depth. An item qualifies if it lies on the record's ray within
+ * `tolAngle` radians and no farther than the record itself.
+ * @param {Packet} p @param {number[]} rel @param {{eye?: number[], tolAngle?: number}} [o]
+ * @returns {number}
+ */
+export function matchItem(p, rel, o = {}) {
+  const eye = o.eye ?? viewEye(p.view);
+  const r = [rel[0] - eye[0], rel[1] - eye[1], rel[2] - eye[2]];
+  const dr = Math.hypot(r[0], r[1], r[2]);
+  const tol = o.tolAngle ?? 1e-5;
+  let best = -1, bestA = Infinity;
+  p.items.forEach((it, i) => {
+    const v = [it.translation[0] - eye[0], it.translation[1] - eye[1], it.translation[2] - eye[2]];
+    const dv = Math.hypot(v[0], v[1], v[2]);
+    if (dr < 1e-6 || dv < 1e-6) { if (Math.abs(dv - dr) < 1e-3 && bestA > 0) { bestA = 0; best = i; } return; }
+    if (dv > dr * (1 + 1e-6) + 1e-3) return;
+    // angle between the rays (stable for tiny angles)
+    const cx = r[1] * v[2] - r[2] * v[1], cy = r[2] * v[0] - r[0] * v[2], cz = r[0] * v[1] - r[1] * v[0];
+    const a = Math.atan2(Math.hypot(cx, cy, cz), r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+    if (a < bestA) { bestA = a; best = i; }
+  });
+  return bestA <= tol + 2e-3 / Math.max(dr, 1e-6) ? best : -1;
 }

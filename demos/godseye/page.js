@@ -1,0 +1,548 @@
+// God's Eye page (RFC 0003 P5). Wires the shared world modules to the DOM:
+// the guest runs its own §3.5 loop inside frame() (called once per
+// requestAnimationFrame); the renderer is deferred so the selection
+// highlight can come from the InspectorFrame of the same tick; overlays,
+// inspector and timeline read only guest exports.
+
+import { initSoul } from '../_shared/soul.js';
+import { WorldHost, CapabilityPolicy, ManualClock, defaultConfig, systemClock, statusName, CAP_STATE } from '../_shared/vudo-host.js';
+import { attachBrowserIO } from '../_shared/browser-io.js';
+import { decodePacket, matchItem } from '../_shared/gpu-common.js';
+import { sha256, hex } from '../_shared/sha256.js';
+import { SpiritRun, replayHeadless, cloneLog } from '../_shared/spirit-run.js';
+import { parseInspectorFrame, interpolateFrame, relToSector, deltaM, parentChain, entityKey, kindName, fmtM, KINDS, INSPECTOR, Q16 } from '../_shared/inspector.js';
+import { Overlay, Trails, kindStyle } from '../_shared/overlay.js';
+import { Timeline, travelTo, missingTravelExports } from '../_shared/timeline.js';
+import { GUESTS, DEFAULT_GUEST } from './guests.js';
+
+initSoul();
+const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+const logEl = $('log');
+const log = (/** @type {string} */ msg, cls = '') => {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = `${new Date().toISOString().slice(11, 23)}  ${msg}`;
+  logEl.prepend(line);
+  while (logEl.childElementCount > 300) logEl.lastElementChild?.remove();
+};
+const STATE_NAME = Object.fromEntries(Object.entries(CAP_STATE).map(([k, v]) => [v, k]));
+const params = new URLSearchParams(location.search);
+
+// ----- guest + backend selection -------------------------------------------
+const guestId = GUESTS.some((g) => g.id === params.get('guest')) ? /** @type {string} */ (params.get('guest')) : DEFAULT_GUEST;
+const guest = /** @type {import('./guests.js').Guest} */ (GUESTS.find((g) => g.id === guestId));
+for (const g of GUESTS) /** @type {HTMLSelectElement} */ ($('guest')).append(new Option(g.label, g.id, false, g.id === guestId));
+const want = ['auto', 'webgpu', 'webgl2', 'none'].includes(params.get('backend') ?? '') ? /** @type {string} */ (params.get('backend')) : 'auto';
+/** @type {HTMLSelectElement} */ ($('backend')).value = want;
+const reload = () => { location.search = new URLSearchParams({ guest: /** @type {HTMLSelectElement} */ ($('guest')).value, backend: /** @type {HTMLSelectElement} */ ($('backend')).value }).toString(); };
+$('guest').addEventListener('change', reload);
+$('backend').addEventListener('change', reload);
+const gb = $('guest-badge');
+// The stand-in is labelled, not an error: neutral badge (`.badge.bad` is reserved for real failures).
+gb.className = `badge ${guest.stand_in ? 'idle' : 'ok'}`;
+gb.textContent = guest.stand_in ? 'DEV stand-in guest' : `${guest.id}.wasm`;
+
+let canvas = /** @type {HTMLCanvasElement} */ ($('view'));
+/** @type {any} */
+let backend = null;
+/** @type {string|null} */
+let gpuLost = null;
+
+/** @param {string} why */
+async function onLost(why) {
+  log(`GPU lost (${backend ? backend.name : '?'}): ${why}`, 'bad');
+  if (want === 'auto' && backend?.name === 'WebGPU') {
+    const fresh = /** @type {HTMLCanvasElement} */ (canvas.cloneNode());
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+    io.detach();
+    io = attachBrowserIO(activeHost(), canvas, { onLock: lockLog });
+    wireCanvas();
+    const { createWebGL2Backend } = await import('../_shared/gpu-webgl2.js');
+    let b = null;
+    try { b = createWebGL2Backend(canvas, { onLost }); } catch (e) { log(`WebGL2 init failed: ${/** @type {Error} */ (e).message}`, 'bad'); }
+    if (b) {
+      setupBackend(b);
+      backend = b;
+      activeHost().setGpuBackend(b);
+      log(`renderer: fell back to ${b.name} (${b.detail}); live resources re-announced`);
+      return;
+    }
+  }
+  gpuLost = why;
+}
+
+async function makeBackend() {
+  if (want === 'none') return null;
+  if (want === 'auto' || want === 'webgpu') {
+    const { createWebGPUBackend } = await import('../_shared/gpu-webgpu.js');
+    const b = await createWebGPUBackend(canvas, { onLost }).catch((e) => { log(`WebGPU init failed: ${e.message}`, 'bad'); return null; });
+    if (b) return b;
+    log('WebGPU unavailable here' + (want === 'auto' ? '; loading the WebGL2 fallback' : ''));
+  }
+  if (want === 'auto' || want === 'webgl2') {
+    const { createWebGL2Backend } = await import('../_shared/gpu-webgl2.js');
+    try {
+      const b = createWebGL2Backend(canvas, { onLost });
+      if (b) return b;
+    } catch (e) { log(`WebGL2 init failed: ${/** @type {Error} */ (e).message}`, 'bad'); }
+    log('WebGL2 unavailable here');
+  }
+  return null;
+}
+/** @param {any} b */
+function setupBackend(b) {
+  b.setLook({ background: 'space', ambient: 0.045 });
+  b.setDeferred(true);
+}
+backend = await makeBackend();
+if (backend) setupBackend(backend);
+
+// ----- world --------------------------------------------------------------
+const bytes = new Uint8Array(await (await fetch(guest.path)).arrayBuffer());
+const guestSha = hex(sha256(bytes));
+const overlay = new Overlay(/** @type {HTMLCanvasElement} */ ($('overlay')));
+const trails = new Trails();
+const timeline = new Timeline({ every: 120 });
+const want_ = { renderDenied: false };
+const show = { grid: true, trails: true, labels: true, minimap: true, scale: true };
+
+const host = new WorldHost(new CapabilityPolicy('granted'), defaultConfig({ clock: systemClock() }));
+if (backend) host.setGpuBackend(backend);
+const run = await SpiritRun.create(bytes, { host });
+const lockLog = (/** @type {boolean} */ on) => log(`browser pointer lock ${on ? 'acquired' : 'released'}`);
+let io = attachBrowserIO(host, canvas, { onLock: lockLog });
+const applyCaps = () => {
+  host.setPolicy('world.render', want_.renderDenied ? 'denied' : 'granted');
+  host.setUnavailable('world.render', !backend || gpuLost !== null);
+};
+applyCaps();
+const initStatus = run.init();
+timeline.observe(run);
+const missing = missingTravelExports(run);
+log(`init() -> ${statusName(initStatus)} · ${guest.id} sha256 ${guestSha.slice(0, 16)}… (${bytes.length} B)${guest.stand_in ? ' · DEV STAND-IN, not the DOL Spirit' : ''}`);
+log(backend ? `renderer: ${backend.name} (${backend.detail}) · instanced, deferred present, space background` : 'renderer: none. world.render is UNAVAILABLE and the Spirit keeps ticking (§11.2)', backend ? '' : 'bad');
+if (missing.length) log(`time travel unavailable: guest lacks ${missing.join(', ')}`, 'bad');
+
+// ----- travel state ----------------------------------------------------------
+/** @type {{run: SpiritRun, host: WorldHost, vcil: Uint8Array, target: number, playing: boolean, result: any}|null} */
+let travel = null;
+const activeRun = () => (travel ? travel.run : run);
+const activeHost = () => (travel ? travel.host : host);
+
+/** @param {number} target */
+async function travelTo_(target) {
+  if (missing.length) return;
+  const t = timeline.snapTick(Math.max(timeline.firstTick + 1, Math.min(target, timeline.lastTick)));
+  if (t < 0) return;
+  if (!travel) {
+    const vcil = /** @type {Uint8Array} */ (run.kernelLog());
+    const th = new WorldHost(new CapabilityPolicy('granted'), defaultConfig({ clock: new ManualClock() }));
+    if (backend) th.setGpuBackend(backend);
+    th.config.surface = { ...host.config.surface };
+    const tr = await SpiritRun.create(bytes, { host: th });
+    tr.init();
+    travel = { run: tr, host: th, vcil, target: t, playing: false, result: null };
+    io.setHost(th);
+    trails.clear();
+    prevFrame = null;
+    log(`time travel: live paused at tick ${run.worldTick()}; travel instance restores snapshots and replays the VCIL log (${vcil.length} B)`);
+  }
+  const r = travelTo(travel.run, timeline, travel.vcil, t);
+  travel.target = t;
+  travel.result = r;
+  if (r.ok === false) log(`time travel to ${t}: MISMATCH reached ${r.hash.slice(0, 16)} recorded ${String(r.recorded).slice(0, 16)}`, 'bad');
+  tlUi();
+}
+
+function returnLive() {
+  if (!travel) return;
+  travel.run.dispose(); // resets the shared backend ...
+  if (backend) host.setGpuBackend(backend); // ... so re-announce the live resources
+  io.setHost(host);
+  trails.clear();
+  prevFrame = null;
+  log(`returned to live at tick ${run.worldTick()} (${timeline.verdicts.filter((v) => v.ok).length}/${timeline.verdicts.length} travels deterministic)`);
+  travel = null;
+  tlUi();
+}
+
+// ----- selection -------------------------------------------------------------
+/** @type {string|null} */
+let selected = null;
+/** @type {string|null} */
+let hover = null;
+/** @type {import('../_shared/inspector.js').InspectorFrame|null} */
+let frame = null;
+/** The committed frame at frame.tick - 1, when seen: overlays interpolate like the renderer. @type {typeof frame} */
+let prevFrame = null;
+let focusStatus = '';
+/** @param {string|null} key */
+function select(key) {
+  selected = key;
+  trails.extra = new Set(key ? [key] : []);
+  const r = activeRun();
+  if (key) {
+    const [i, g] = key.split(':').map(Number);
+    const s = r.setFocus(i, g);
+    focusStatus = `set_focus(${i}, ${g}) -> ${statusName(s)}`;
+  } else {
+    const s = r.setFocus(INSPECTOR.ROOT, 0);
+    focusStatus = `set_focus(0xFFFFFFFF) -> ${statusName(s)}`;
+  }
+  log(focusStatus);
+  renderList();
+  renderDetail();
+}
+
+// ----- canvas picking ---------------------------------------------------------
+let down = /** @type {{x:number, y:number, b:number}|null} */ (null);
+function wireCanvas() {
+  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, b: e.button }; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!down || down.b !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { down = null; return; }
+    down = null;
+    const r = canvas.getBoundingClientRect();
+    const k = overlay.pick(e.clientX - r.left, e.clientY - r.top);
+    if (k && k !== selected) select(k);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    hover = overlay.pick(e.clientX - r.left, e.clientY - r.top);
+  });
+  canvas.addEventListener('pointerleave', () => { hover = null; });
+}
+wireCanvas();
+
+// ----- frame loop ------------------------------------------------------------
+let fpsN = 0, fpsAt = performance.now(), fps = 0, hudAt = 0, listAt = 0;
+/** @type {any} */
+let packet = null;
+const perf = { guest: 0, inspect: 0, render: 0, overlay: 0 };
+/** @type {string|null} */
+let inspectError = null;
+
+function frameLoop(/** @type {number} */ now) {
+  const r = activeRun();
+  const t0 = performance.now();
+  if (!travel) { applyCaps(); run.frame(); timeline.observe(run); }
+  else {
+    if (travel.playing) {
+      const next = timeline.snapTick(travel.target + 1) > travel.target ? timeline.snapTick(travel.target + 1) : travel.target + 1;
+      if (next > timeline.lastTick) travel.playing = false;
+      else travelTo_(next);
+    }
+    travel.run.frame();
+  }
+  const t1 = performance.now();
+  const b = r.inspect();
+  const last = frame;
+  try { frame = b ? parseInspectorFrame(b) : null; inspectError = null; } catch (e) { frame = null; inspectError = /** @type {Error} */ (e).message; }
+  if (!frame || !last) prevFrame = null;
+  else if (frame.tick === last.tick + 1n) prevFrame = last;
+  else if (frame.tick !== last.tick) prevFrame = null; // 2+ ticks this frame (or a restore): tick - 1 unseen
+  if (frame) trails.observe(frame);
+  const t2 = performance.now();
+  packet = backend?.pending ?? null;
+  // What the renderer drew: tick - 1 -> tick at the packet's alpha (guests may
+  // also distance-compress far bodies along the eye ray; markers keep the ray).
+  const drawn = packet && frame ? interpolateFrame(prevFrame, frame, packet.alpha) : frame;
+  let hl = -1;
+  if (packet && drawn && selected && drawn.byKey.has(selected)) {
+    hl = matchItem(packet, relToSector(/** @type {any} */ (drawn.byKey.get(selected)).pos, packet.cameraSector), { tolAngle: 1e-3 });
+  }
+  backend?.present({ highlight: hl });
+  const t3 = performance.now();
+  if (packet && drawn) overlay.draw({ packet, frame: drawn, trails, selected, hover, show });
+  else overlay.clear();
+  const t4 = performance.now();
+  const k = 0.1;
+  perf.guest += (t1 - t0 - perf.guest) * k; perf.inspect += (t2 - t1 - perf.inspect) * k;
+  perf.render += (t3 - t2 - perf.render) * k; perf.overlay += (t4 - t3 - perf.overlay) * k;
+  fpsN++;
+  if (now - fpsAt >= 1000) { fps = (fpsN * 1000) / (now - fpsAt); fpsN = 0; fpsAt = now; }
+  if (now - hudAt > 100) { hudAt = now; hud(); }
+  if (now - listAt > 500) { listAt = now; renderDetail(); if (!$('list').childElementCount) renderList(); }
+  tlDraw();
+  requestAnimationFrame(frameLoop);
+}
+requestAnimationFrame((t) => { requestAnimationFrame(frameLoop); });
+
+// ----- HUD -------------------------------------------------------------------
+const ladder = $('ladder');
+for (let e = 0; e <= 10; e += 1) {
+  const d = document.createElement('div');
+  d.className = 'tick';
+  d.style.top = `${(1 - e / 10) * 100}%`;
+  if (e % 2 === 0) d.innerHTML = `<span>10<sup>${e}</sup></span>`;
+  ladder.append(d);
+}
+const cursor = document.createElement('div');
+cursor.className = 'cursor';
+ladder.append(cursor);
+
+const fmtI64 = (/** @type {bigint[]} */ s) => s.map((v) => v.toString()).join(', ');
+function hud() {
+  const r = activeRun();
+  $('h-tick').textContent = r.worldTick().toLocaleString();
+  $('h-fps').textContent = fps ? fps.toFixed(0) : '-';
+  $('h-hash').textContent = r.stateHash();
+  $('h-count').textContent = frame ? frame.records.length.toLocaleString() : '-';
+  if (frame) {
+    $('h-sector').textContent = `[${fmtI64(frame.camera.sector)}]`;
+    $('h-local').textContent = `[${frame.camera.local.map((q) => (q / Q16).toFixed(3)).join(', ')}] m · Q16.16`;
+  } else $('h-sector').textContent = inspectError ? `InspectorFrame error: ${inspectError}` : '-';
+  const pr = overlay.stats.precision;
+  const ph = $('h-prec');
+  if (pr && packet && pr.visible) {
+    ph.innerHTML = `<span class="${pr.held ? 'held' : 'over'}">${pr.held ? 'f32 budget held' : 'f32 budget EXCEEDED'}</span> · ≤${pr.relPx < 0.01 ? pr.relPx.toExponential(1) : pr.relPx.toFixed(2)} px · naive global f32 ${pr.naivePx < 0.5 ? '<0.5' : pr.naivePx.toFixed(0)} px (±${fmtM(pr.naiveM)})${pr.near ? ` · ≤${fmtM(pr.nearM)} for ${pr.near} within 4 km of the eye` : ''}${pr.visible > pr.near ? ` · ${pr.visible - pr.near} farther: direction only` : ''}`;
+  } else ph.textContent = '-';
+  const st = STATE_NAME[activeHost().capabilityState('world.render')];
+  const name = backend ? backend.name : 'none';
+  const bs = backend?.stats;
+  $('h-backend').textContent = backend ? `${name} · ${bs.items} items → ${bs.drawCalls} draws (${bs.batches} instanced) · ${bs.cpuMs.toFixed(2)} ms` : 'none (world.render UNAVAILABLE)';
+  // zoom: distance from the eye to the overlay anchor
+  const d = overlay.stats.mpp * (packet ? (packet.projection[5] * canvas.clientHeight) / 2 : 0);
+  if (d > 0) {
+    const L = Math.log10(d);
+    cursor.style.top = `${(1 - Math.min(10, Math.max(0, L)) / 10) * 100}%`;
+    $('h-zoom').textContent = `log₁₀ ${L.toFixed(2)}`;
+    $('h-dist').textContent = `${fmtM(d)} to ${overlay.stats.anchor}`;
+  }
+  const rb = $('render-badge');
+  rb.className = `badge ${st === 'GRANTED' ? 'ok' : 'bad'}`;
+  rb.textContent = st === 'GRANTED' ? `render ${statusName(r.renderStatus()).toLowerCase()}` : `render ${st.toLowerCase()}`;
+  $('stage').classList.toggle('frozen', st !== 'GRANTED');
+  $('veil-title').textContent = st === 'DENIED' ? 'render denied' : 'render unavailable (no GPU)';
+  const mode = $('h-mode');
+  mode.className = `mode${travel ? ' travel' : ''}`;
+  mode.textContent = travel ? `TRAVEL · tick ${travel.target}` : 'LIVE';
+  $('render-toggle').textContent = want_.renderDenied ? 'Allow render' : 'Deny render';
+  $('render-toggle').classList.toggle('on', want_.renderDenied);
+  $('perf').textContent = `guest frame() ${perf.guest.toFixed(2)} ms · inspect ${perf.inspect.toFixed(2)} ms · GPU submit ${perf.render.toFixed(2)} ms · overlay ${perf.overlay.toFixed(2)} ms`;
+  tlUi();
+}
+
+// ----- inspector ---------------------------------------------------------------
+/** @type {Set<number>} */
+const kindsOn = new Set();
+function renderChips() {
+  const c = $('chips');
+  c.replaceChildren();
+  const counts = new Map();
+  for (const r of frame?.records ?? []) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1);
+  const all = document.createElement('button');
+  all.className = `chip${kindsOn.size === 0 ? ' on' : ''}`;
+  all.textContent = `all ${frame?.records.length ?? ''}`;
+  all.onclick = () => { kindsOn.clear(); renderChips(); renderList(); };
+  c.append(all);
+  for (const [k, n] of [...counts].sort((a, b) => a[0] - b[0])) {
+    const b = document.createElement('button');
+    b.className = `chip${kindsOn.has(k) ? ' on' : ''}`;
+    b.innerHTML = `<span class="dot" style="background:${kindStyle(k).color}"></span>${kindName(k)} ${n}`;
+    b.onclick = () => { kindsOn.has(k) ? kindsOn.delete(k) : kindsOn.add(k); renderChips(); renderList(); };
+    c.append(b);
+  }
+}
+function renderList() {
+  if (!frame) return;
+  if (!$('chips').childElementCount) renderChips();
+  const q = /** @type {HTMLInputElement} */ ($('search')).value.trim().toLowerCase();
+  const list = $('list');
+  const frag = document.createDocumentFragment();
+  let n = 0;
+  for (const r of frame.records) {
+    if (kindsOn.size && !kindsOn.has(r.kind)) continue;
+    const name = `${kindName(r.kind)} ${r.index}`;
+    if (q && !name.includes(q) && !`${r.index}:${r.generation}`.includes(q)) continue;
+    if (++n > 1500) break;
+    const key = entityKey(r.index, r.generation);
+    const row = document.createElement('div');
+    row.className = `item${key === selected ? ' sel' : ''}`;
+    row.dataset.key = key;
+    row.innerHTML = `<span class="dot" style="background:${kindStyle(r.kind).color}"></span><span>${name}</span><span class="meta">${r.parent === INSPECTOR.ROOT ? 'root' : `↑ ${r.parent}`} · gen ${r.generation}</span>`;
+    frag.append(row);
+  }
+  list.replaceChildren(frag);
+  list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+}
+$('list').addEventListener('click', (e) => {
+  const row = /** @type {HTMLElement} */ (e.target).closest('.item');
+  if (row instanceof HTMLElement && row.dataset.key) select(row.dataset.key);
+});
+$('search').addEventListener('input', renderList);
+
+function renderDetail() {
+  const el = $('detail');
+  const badge = $('sel-badge');
+  if (!frame || !selected || !frame.byKey.has(selected)) {
+    badge.className = 'badge idle';
+    badge.textContent = selected ? 'gone' : 'none';
+    return;
+  }
+  const r = /** @type {import('../_shared/inspector.js').InspectorRecord} */ (frame.byKey.get(selected));
+  badge.className = 'badge ok';
+  badge.textContent = `${kindName(r.kind)} ${r.index}`;
+  const { chain, broken } = parentChain(frame, r);
+  const eyeD = deltaM(r.pos, frame.camera);
+  const parent = r.parent === INSPECTOR.ROOT ? null : chain[1];
+  const pd = parent ? deltaM(r.pos, parent.pos) : null;
+  const deg = (2 * Math.acos(Math.min(1, Math.abs(r.rot[3]))) * 180) / Math.PI;
+  el.innerHTML = `<dl class="kv">
+    <dt>id</dt><dd>index ${r.index} · generation ${r.generation} · kind ${r.kind} (${kindName(r.kind)})</dd>
+    <dt>parents</dt><dd class="chain">${chain.map((c, i) => (i === 0 ? `<b>${kindName(c.kind)} ${c.index}</b>` : `<a data-key="${entityKey(c.index, c.generation)}">${kindName(c.kind)} ${c.index}</a>`)).join(' → ')}${r.parent === INSPECTOR.ROOT ? ' (root)' : ''}${broken ? ` · <span class="bad">${broken}</span>` : ''}</dd>
+    <dt>sector</dt><dd>[${fmtI64(r.pos.sector)}] i64</dd>
+    <dt>local</dt><dd>[${r.pos.local.join(', ')}] Q16.16<br>= [${r.pos.local.map((q) => (q / Q16).toFixed(5)).join(', ')}] m</dd>
+    <dt>to camera</dt><dd>${fmtM(Math.hypot(...eyeD))} · Δ [${eyeD.map((v) => v.toExponential(4)).join(', ')}] m</dd>
+    ${pd ? `<dt>to parent</dt><dd>${fmtM(Math.hypot(...pd))}</dd>` : ''}
+    <dt>rotation</dt><dd>[${r.rotRaw.join(', ')}] Q2.30<br>= [${r.rot.map((v) => v.toFixed(5)).join(', ')}] xyzw · ${deg.toFixed(1)}°</dd>
+    <dt>scale</dt><dd>${r.scale.toFixed(4)} m (Q16.16 ${Math.round(r.scale * Q16)})</dd>
+    <dt>flags</dt><dd>0x${r.flags.toString(16).padStart(8, '0')}</dd>
+    <dt>focus</dt><dd>${focusStatus}</dd>
+  </dl>`;
+  el.querySelectorAll('.chain a').forEach((a) => a.addEventListener('click', () => select(/** @type {HTMLElement} */ (a).dataset.key ?? null)));
+}
+
+// ----- timeline UI ---------------------------------------------------------------
+const tl = /** @type {HTMLCanvasElement} */ ($('tl'));
+const tlCtx = /** @type {CanvasRenderingContext2D} */ (tl.getContext('2d'));
+const tlX = (/** @type {number} */ t, /** @type {number} */ W) => {
+  const a = timeline.firstTick, b = Math.max(timeline.lastTick, a + 1);
+  return 10 + ((t - a) / (b - a)) * (W - 20);
+};
+const tlTick = (/** @type {number} */ x, /** @type {number} */ W) => {
+  const a = timeline.firstTick, b = Math.max(timeline.lastTick, a + 1);
+  return Math.round(a + ((x - 10) / (W - 20)) * (b - a));
+};
+function tlDraw() {
+  const r = tl.getBoundingClientRect();
+  const d = window.devicePixelRatio || 1;
+  const W = r.width, H = r.height;
+  if (tl.width !== Math.round(W * d)) tl.width = Math.round(W * d);
+  if (tl.height !== Math.round(H * d)) tl.height = Math.round(H * d);
+  const c = tlCtx;
+  c.setTransform(d, 0, 0, d, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const mid = H / 2;
+  c.strokeStyle = 'rgba(232, 194, 90, .35)';
+  c.beginPath(); c.moveTo(10, mid); c.lineTo(W - 10, mid); c.stroke();
+  // recorded range
+  const g = c.createLinearGradient(10, 0, W - 10, 0);
+  g.addColorStop(0, 'rgba(95, 179, 166, .25)'); g.addColorStop(1, 'rgba(232, 194, 90, .35)');
+  c.fillStyle = g;
+  c.fillRect(10, mid - 6, W - 20, 12);
+  // snapshots
+  c.fillStyle = '#e8c25a';
+  for (const s of timeline.snapshots) { const x = tlX(s.tick, W); c.fillRect(x - 0.5, mid - 12, 1, 24); }
+  // verdicts
+  for (const v of timeline.verdicts.slice(-400)) {
+    c.fillStyle = v.ok ? '#8fc79a' : '#e07a6a';
+    c.beginPath(); c.arc(tlX(v.tick, W), mid + 17, 2.2, 0, Math.PI * 2); c.fill();
+  }
+  // axis labels
+  c.fillStyle = 'rgba(212, 202, 176, .7)';
+  c.font = '10px ui-monospace, Menlo, monospace';
+  c.textBaseline = 'top';
+  c.textAlign = 'left';
+  c.fillText(`tick ${timeline.firstTick}`, 10, 2);
+  c.textAlign = 'right';
+  c.fillText(`live ${timeline.lastTick}`, W - 10, 2);
+  // cursor
+  const t = travel ? travel.target : timeline.lastTick;
+  const x = tlX(t, W);
+  c.strokeStyle = travel ? '#f4d77c' : '#8fc79a';
+  c.lineWidth = 2;
+  c.beginPath(); c.moveTo(x, 4); c.lineTo(x, H - 4); c.stroke();
+  c.lineWidth = 1;
+}
+function tlUi() {
+  $('tl-sub').textContent = `${timeline.snapshots.length} snapshots · every ${timeline.every} ticks · ${timeline.hashes.size.toLocaleString()} hashes recorded`;
+  const badge = $('tl-badge');
+  /** @type {HTMLButtonElement} */ ($('tl-live')).disabled = !travel;
+  $('tl-play').textContent = travel?.playing ? 'Pause' : 'Play';
+  if (missing.length) { badge.className = 'badge bad'; badge.textContent = 'unavailable'; $('tl-read').textContent = `guest lacks ${missing.join(', ')}`; return; }
+  if (!travel) {
+    badge.className = 'badge idle'; badge.textContent = 'live';
+    $('tl-read').textContent = 'click or drag the strip to travel to a past tick';
+    return;
+  }
+  const r = travel.result;
+  if (!r) return;
+  badge.className = `badge ${r.ok === true ? 'ok' : r.ok === false ? 'bad' : 'idle'}`;
+  badge.textContent = r.ok === true ? 'deterministic' : r.ok === false ? 'mismatch' : 'no record';
+  $('tl-read').textContent = `tick ${r.tick} · live paused at ${timeline.lastTick}`;
+  $('tl-reached').textContent = r.hash;
+  $('tl-recorded').textContent = r.recorded ?? '(tick not observed live)';
+  $('tl-path').textContent = r.from === r.tick - r.ticks && r.ticks >= 0
+    ? `snapshot @ ${r.from} → restore → set_replay(VCIL) → tick() × ${r.ticks} · ${r.ms.toFixed(1)} ms`
+    : `continued replay from ${r.from} · tick() × ${r.ticks} · ${r.ms.toFixed(1)} ms`;
+}
+let scrubbing = false;
+/** @param {PointerEvent} e */
+const scrub = (e) => { const r = tl.getBoundingClientRect(); travelTo_(tlTick(e.clientX - r.left, r.width)); };
+tl.addEventListener('pointerdown', (e) => { scrubbing = true; tl.setPointerCapture(e.pointerId); scrub(e); });
+tl.addEventListener('pointermove', (e) => { if (scrubbing) scrub(e); });
+tl.addEventListener('pointerup', () => { scrubbing = false; });
+const stepBy = (/** @type {number} */ n) => travelTo_((travel ? travel.target : timeline.lastTick) + n);
+$('tl-back60').addEventListener('click', () => stepBy(-60));
+$('tl-back1').addEventListener('click', () => stepBy(-1));
+$('tl-fwd1').addEventListener('click', () => { if (travel) stepBy(1); });
+$('tl-play').addEventListener('click', async () => {
+  if (!travel) await travelTo_(Math.max(timeline.firstTick + 1, timeline.lastTick - 600));
+  if (travel) travel.playing = !travel.playing;
+  tlUi();
+});
+$('tl-live').addEventListener('click', returnLive);
+
+// ----- controls -----------------------------------------------------------------
+$('render-toggle').addEventListener('click', () => {
+  want_.renderDenied = !want_.renderDenied;
+  log(`world.render policy -> ${want_.renderDenied ? 'DENIED' : 'GRANTED'} (applied at the next loop boundary)`);
+});
+const toggles = $('toggles');
+for (const k of /** @type {(keyof typeof show)[]} */ (['grid', 'trails', 'labels', 'minimap'])) {
+  const l = document.createElement('label');
+  l.innerHTML = `<input type="checkbox" ${show[k] ? 'checked' : ''}> ${k}`;
+  /** @type {HTMLInputElement} */ (l.querySelector('input')).addEventListener('change', (e) => { show[k] = /** @type {HTMLInputElement} */ (e.target).checked; });
+  toggles.append(l);
+}
+
+async function replay() {
+  // Between guest calls: the live log, VCIL and hash are consistent here.
+  const live = { log: cloneLog(run.log), hash: run.stateHash(), tick: run.worldTick(), vcil: /** @type {Uint8Array} */ (run.kernelLog()) };
+  $('rp-info').textContent = 'running…';
+  const a = await replayHeadless(bytes, live.log);
+  const v = await SpiritRun.create(bytes);
+  v.init();
+  const t0 = performance.now();
+  const st = v.setReplay(live.vcil);
+  while (v.worldTick() < live.tick) if (v.tick() !== 0) break;
+  const vh = v.stateHash();
+  const vms = performance.now() - t0;
+  v.dispose();
+  const okA = a.hash === live.hash && a.complete, okV = st === 0 && vh === live.hash;
+  $('rp-info').innerHTML = `<span class="${okA ? 'ok' : 'bad'}">host-results ${okA ? 'match' : 'MISMATCH'}</span> (${a.ticks} ticks, ${a.ms.toFixed(0)} ms) · `
+    + `<span class="${okV ? 'ok' : 'bad'}">VCIL set_replay ${okV ? 'match' : 'MISMATCH'}</span> (${live.tick} ticks, ${vms.toFixed(0)} ms) · live ${live.hash.slice(0, 12)}…`;
+  log(`replay headless @ tick ${live.tick}: host-results ${a.hash.slice(0, 16)} ${okA ? 'MATCH' : 'MISMATCH'}; VCIL ${vh.slice(0, 16)} ${okV ? 'MATCH' : 'MISMATCH'}`, okA && okV ? 'ok' : 'bad');
+  return { okA, okV, tick: live.tick, hash: live.hash };
+}
+$('replay').addEventListener('click', replay);
+
+// Read-only handle for automated browser checks.
+/** @type {any} */ (window).__godseye = {
+  get tick() { return activeRun().worldTick(); },
+  get hash() { return activeRun().stateHash(); },
+  get backend() { return backend ? backend.name : 'none'; },
+  get stats() { return backend?.stats; },
+  get fps() { return fps; },
+  get travel() { return travel ? { target: travel.target, ok: travel.result?.ok } : null; },
+  get selected() { return selected; },
+  get perf() { return { ...perf }; },
+  get overlay() { return overlay.stats; },
+  frame: () => frame,
+  select,
+  travelTo: travelTo_,
+  returnLive,
+  replay,
+  push: (/** @type {any} */ e) => activeHost().pushInput(e),
+};

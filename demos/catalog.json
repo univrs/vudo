@@ -25,7 +25,7 @@
       "path": "world-kernel/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-05T20:07:39Z",
+        "timestamp": "2026-12-05T22:15:08Z",
         "passed": 21,
         "total": 21,
         "node": "v22.22.0"
@@ -54,7 +54,7 @@
       "path": "abi-conformance/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-05T20:07:38Z",
+        "timestamp": "2026-12-05T22:14:29Z",
         "passed": 159,
         "total": 159,
         "node": "v22.22.0"
@@ -85,9 +85,40 @@
       "path": "cube/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-05T20:07:39Z",
+        "timestamp": "2026-12-05T22:14:29Z",
         "passed": 77,
         "total": 77,
+        "node": "v22.22.0"
+      }
+    },
+    {
+      "id": "godseye",
+      "title": "God's Eye",
+      "summary": "A seeded star system from a 1 m avatar to 10^10 m in i64 sectors: instanced rendering, sector grid, orbit trails, inspector and deterministic time travel, all read from the guest's own exports.",
+      "spirit": "orrery",
+      "phase": "P5",
+      "rfc": [
+        "§4.3",
+        "§5.2",
+        "§12.2",
+        "§12.3",
+        "§12.4",
+        "§21"
+      ],
+      "entry": "index.html",
+      "runner": "run.mjs",
+      "order": 40,
+      "tags": [
+        "spatial",
+        "time-travel",
+        "inspector"
+      ],
+      "path": "godseye/",
+      "last_run": {
+        "status": "pass",
+        "timestamp": "2026-12-05T22:15:08Z",
+        "passed": 83,
+        "total": 83,
         "node": "v22.22.0"
       }
     }

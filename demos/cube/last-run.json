@@ -5,7 +5,7 @@
   "guests": {
     "cube": {
       "path": "vendor/cube.wasm",
-      "sha256": "175edd981e93077d8ed426226294a2e9496e9301c4333f6efe699c7c8ada15e2",
+      "sha256": "4756eb70bff874b5fddb3a47ceaca33016c3f0562e68b956cc1f421aa05564e1",
       "loop": "guest",
       "stand_in": false,
       "frames": 600,
@@ -46,7 +46,7 @@
     {
       "name": "drift vendor/vudo-world-v1.toml",
       "ok": true,
-      "detail": "sha256 33a1910442c11b334063d19b85f6f4a5248ce2ee9d844ef8102cf67bec021b98"
+      "detail": "sha256 0a4becc798f74ce26d9289c4974d08496ab16d86d8e4cdb9f5628c53cf192bfe"
     },
     {
       "name": "drift univrs-dol:worlds/abi/vudo-world-v1.toml",
@@ -56,7 +56,7 @@
     {
       "name": "drift vendor/cube.wasm",
       "ok": true,
-      "detail": "sha256 175edd981e93077d8ed426226294a2e9496e9301c4333f6efe699c7c8ada15e2"
+      "detail": "sha256 4756eb70bff874b5fddb3a47ceaca33016c3f0562e68b956cc1f421aa05564e1"
     },
     {
       "name": "drift univrs-dol:worlds/spirits/cube/cube.wasm",
@@ -226,7 +226,7 @@
     {
       "name": "[cube] replay headless == live hash",
       "ok": true,
-      "detail": "634 ticks, 12 events, 675 logged host results, 15.9 ms"
+      "detail": "634 ticks, 12 events, 675 logged host results, 11.7 ms"
     },
     {
       "name": "[cube] replay reproduces the guest VCIL log byte for byte",
@@ -366,7 +366,7 @@
     {
       "name": "[dev] replay headless == live hash",
       "ok": true,
-      "detail": "644 ticks, 57 events, 46 logged host results, 12.5 ms"
+      "detail": "644 ticks, 57 events, 46 logged host results, 6.7 ms"
     },
     {
       "name": "[dev] replay of the render-denied log == live hash",
@@ -429,5 +429,5 @@
       "detail": "-3 -2 -1, adapter called 1x"
     }
   ],
-  "timestamp": "2026-12-05T20:07:39Z"
+  "timestamp": "2026-12-05T22:14:29Z"
 }

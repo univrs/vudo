@@ -66,6 +66,13 @@
         proves: 'RFC 0003 P4 · §3.5 · §11.2 · §12.1 · §14',
         summary: (j) => `${j.passed}/${j.total} checks · golden ${j.golden && j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden ? j.golden.tick : '-'}`,
       },
+      {
+        dir: 'godseye',
+        name: "God's Eye",
+        purpose: 'A seeded star system from a 1 m avatar to 10^10 m in i64 sectors: instanced WebGPU/WebGL2 rendering, sector grid, orbit trails, entity inspector, and time travel that restores guest snapshots and replays the guest input log to reproduce recorded hashes.',
+        proves: 'RFC 0003 P5 · §3.5 · §8 · §11.2 · §12 · §14',
+        summary: (j) => `${j.passed}/${j.total} checks · ${j.golden ? `golden ${j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden.tick}` : `guest ${j.default_guest} (DEV stand-in, no golden)`}`,
+      },
     ];
 
     const cards = document.getElementById('cards');

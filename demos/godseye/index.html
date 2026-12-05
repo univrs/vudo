@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>God's Eye · VUDO primitive Spirits</title>
+  <link rel="icon" href="https://shine.univrs.io/static/hero-sun-v2.webp">
+  <link rel="stylesheet" href="../_shared/soul.css">
+  <link rel="stylesheet" href="./godseye.css">
+</head>
+<body>
+  <canvas id="mycelium-canvas" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="page wide">
+    <header class="topbar">
+      <img src="https://shine.univrs.io/static/hero-sun-v2.webp" alt="SunLion">
+      <div class="crumbs"><a href="../">VUDO demos</a> / god's eye</div>
+      <div class="spacer"></div>
+      <span class="badge idle" id="guest-badge">-</span>
+      <button class="btn theme-toggle" type="button">Light</button>
+    </header>
+
+    <div class="title-row">
+      <h1>God's Eye</h1>
+      <p class="lede">One seeded star system, from a 1 m avatar to 10<sup>10</sup> m, in i64 sectors of 1024 m. Every number on this page is read from the
+        guest's own exports: <code>state_hash_ptr</code>, <code>inspect</code>, <code>snapshot</code>, <code>set_replay</code>. RFC 0003 §3.5 · §8 · §11.2 · §12 · §14 (P5).</p>
+    </div>
+
+    <div class="deck">
+      <section class="stage-col">
+        <div class="stage" id="stage">
+          <canvas id="view" tabindex="0" aria-label="Spirit render surface"></canvas>
+          <canvas id="overlay" aria-hidden="true"></canvas>
+          <div class="hud tl" id="hud">
+            <div class="hud-row">
+              <div class="hstat"><span class="k">tick</span><span class="v big" id="h-tick">-</span></div>
+              <div class="hstat"><span class="k">fps</span><span class="v big" id="h-fps">-</span></div>
+              <div class="hstat"><span class="k">entities</span><span class="v big" id="h-count">-</span></div>
+            </div>
+            <div class="hline"><span class="k">hash</span><span class="v hash" id="h-hash">-</span></div>
+            <div class="hline"><span class="k">cam sector</span><span class="v" id="h-sector">-</span></div>
+            <div class="hline"><span class="k">cam local</span><span class="v" id="h-local">-</span></div>
+            <div class="hline"><span class="k">precision</span><span class="v" id="h-prec">-</span></div>
+            <div class="hline"><span class="k">renderer</span><span class="v" id="h-backend">-</span></div>
+          </div>
+          <div class="hud tr">
+            <span class="mode" id="h-mode">LIVE</span>
+            <span class="badge idle" id="render-badge">-</span>
+          </div>
+          <div class="zoom" aria-label="zoom ladder">
+            <div class="ladder" id="ladder"></div>
+            <div class="zoom-read"><span id="h-zoom">-</span><small id="h-dist">-</small></div>
+          </div>
+          <div class="veil" id="veil"><span id="veil-title">render denied</span><small>the Spirit keeps ticking; the hash keeps advancing</small></div>
+        </div>
+
+        <section class="panel timeline" id="timeline-panel">
+          <h2>Time travel <span class="muted small" id="tl-sub">-</span><span class="badge idle" id="tl-badge">live</span></h2>
+          <canvas id="tl" aria-label="timeline: click or drag to travel to a past tick"></canvas>
+          <div class="row tl-row">
+            <button class="btn" id="tl-back60" title="60 ticks back">−60</button>
+            <button class="btn" id="tl-back1" title="one tick back">−1</button>
+            <button class="btn" id="tl-fwd1" title="one tick forward">+1</button>
+            <button class="btn" id="tl-play">Play</button>
+            <button class="btn primary" id="tl-live" disabled>Return to live</button>
+            <span class="tl-read" id="tl-read">click the strip to travel</span>
+          </div>
+          <dl class="kv tl-kv">
+            <dt>reached</dt><dd class="hash" id="tl-reached">-</dd>
+            <dt>recorded</dt><dd class="hash" id="tl-recorded">-</dd>
+            <dt>path</dt><dd id="tl-path">-</dd>
+          </dl>
+        </section>
+      </section>
+
+      <aside class="side">
+        <section class="panel inspector">
+          <h2>Inspector <span class="badge idle" id="sel-badge">none</span></h2>
+          <div class="chips" id="chips"></div>
+          <input id="search" type="search" placeholder="search: planet, moon 6, 512 …" autocomplete="off" spellcheck="false">
+          <div class="list" id="list" role="listbox" aria-label="entities"></div>
+          <div class="detail" id="detail"><p class="muted small">Select an entity in the list or click one in the view. Selection calls <code>set_focus(index, generation)</code>: presentation only, the hash does not move.</p></div>
+        </section>
+
+        <section class="panel">
+          <h2>Controls</h2>
+          <div class="row">
+            <button class="btn" id="render-toggle">Deny render</button>
+            <button class="btn primary" id="replay">Replay headless</button>
+          </div>
+          <div class="row toggles" id="toggles"></div>
+          <div class="row">
+            <label class="muted small" for="guest">guest</label><select id="guest"></select>
+          </div>
+          <div class="row">
+            <label class="muted small" for="backend">backend</label>
+            <select id="backend">
+              <option value="auto">auto (WebGPU, else WebGL2)</option>
+              <option value="webgpu">WebGPU only</option>
+              <option value="webgl2">WebGL2 only</option>
+              <option value="none">none (no GPU)</option>
+            </select>
+          </div>
+          <dl class="kv">
+            <dt>replay</dt><dd id="rp-info">not run</dd>
+            <dt>frame</dt><dd id="perf">-</dd>
+          </dl>
+          <p class="help" id="help">Click the view to focus it. <kbd>Wheel</kbd> zoom (log, 1 m … 10<sup>10</sup> m) · <kbd>drag</kbd> orbit ·
+            <kbd>right-drag</kbd> pan across sectors · <kbd>G</kbd> god view · <kbd>F</kbd> follow the avatar ·
+            <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk (authoritative, relative to the camera heading, logged in VCIL).</p>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel" style="margin-top:16px">
+      <h2>Log</h2>
+      <div class="log" id="log"></div>
+    </section>
+
+    <footer class="foot">
+      Headless oracle: <code>node demos/godseye/run.mjs</code>. Shared modules: <code>_shared/overlay.js</code> (grid, trails, labels,
+      scale bar, minimap), <code>_shared/inspector.js</code> (InspectorFrame v1), <code>_shared/timeline.js</code> (snapshots, time travel),
+      <code>_shared/spirit-run.js</code>, renderers <code>gpu-webgpu.js</code> / <code>gpu-webgl2.js</code> (instanced, <code>gpu-shaders.js</code>).
+    </footer>
+  </main>
+
+  <script type="module" src="./page.js"></script>
+</body>
+</html>
