@@ -81,6 +81,30 @@ pub enum CapabilityType {
     /// `NetworkBroadcast`: a Spirit that may talk is not thereby allowed to
     /// listen.
     NetworkReceive,
+
+    // `vudo_world_v1` capability families (RFC 0.2.2 §10.3, §11). Appended
+    // for the same reason as `NetworkReceive`. One variant per family; the
+    // §11.1 state of a family is derived from these grants by
+    // `world::capability::decision`. `world.core.v1` has no variant: it
+    // cannot be denied.
+    /// `world.time.v1`: `host_time_monotonic_us`. Distinct from
+    /// `SensorTime`, which gates the wall-clock legacy `host_time_now`.
+    WorldTime,
+    /// `world.input.v1`: input snapshots and pointer lock.
+    WorldInput,
+    /// `world.render.v1`: surface info, GPU resources, RenderPackets.
+    WorldRender,
+    /// `world.physics.v1`: physics adapter (not implemented by the VM).
+    WorldPhysics,
+    /// `world.asset.v1`: content-addressed asset retrieval.
+    WorldAsset,
+    /// `world.storage.v1`: no v1 functions yet (not implemented by the VM).
+    WorldStorage,
+    /// `world.identity.v1`: signature verification (not implemented).
+    WorldIdentity,
+    /// `world.network.v1`: world definition resolution. Distinct from the
+    /// legacy `Network*` capabilities.
+    WorldNetwork,
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
