@@ -59,6 +59,13 @@
         proves: 'RFC 0.2.2 §21.4 (browser half of item 9) · §10 · §11 · §14.2',
         summary: (j) => `fixtures ${j.fixtures_passed}/${j.fixtures_total} · checks ${j.checks_passed}/${j.checks_total}`,
       },
+      {
+        dir: 'cube',
+        name: 'cube',
+        purpose: 'The DOL cube Spirit ticking at 60 Hz and presenting through host_gpu_* on real WebGPU or WebGL2. Deny rendering and the world keeps ticking; a headless replay of the recorded input reproduces the live hash.',
+        proves: 'RFC 0003 P4 · §3.5 · §11.2 · §12.1 · §14',
+        summary: (j) => `${j.passed}/${j.total} checks · golden ${j.golden && j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden ? j.golden.tick : '-'}`,
+      },
     ];
 
     const cards = document.getElementById('cards');

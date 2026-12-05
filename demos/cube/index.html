@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cube · VUDO primitive Spirits</title>
+  <link rel="icon" href="https://shine.univrs.io/static/hero-sun-v2.webp">
+  <link rel="stylesheet" href="../_shared/soul.css">
+  <style>
+    .page { max-width: 1320px; }
+    .stage-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
+    @media (max-width: 1000px) { .stage-grid { grid-template-columns: 1fr; } }
+    .stage { position: relative; aspect-ratio: 16 / 9; width: 100%; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: var(--bg-soft); }
+    .stage canvas { display: block; width: 100%; height: 100%; outline: none; cursor: grab; touch-action: none; }
+    .stage canvas:focus-visible { box-shadow: inset 0 0 0 1px var(--gold); }
+    .stage .veil { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 6px;
+      background: rgba(8, 8, 8, 0.55); color: var(--gold-bright); font-family: var(--label); letter-spacing: .14em; text-transform: uppercase; font-size: 14px; pointer-events: none; text-align: center; }
+    [data-theme='light'] .stage .veil { background: rgba(250, 248, 240, 0.6); color: var(--gold-dark); }
+    .stage .veil small { font-family: var(--mono); font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text-dim); }
+    .stage.frozen .veil { display: flex; }
+    .stage .tag { position: absolute; top: 8px; left: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--text-muted); pointer-events: none; }
+    .stage .rec { position: absolute; top: 8px; right: 10px; font-family: var(--label); font-size: 11px; letter-spacing: .12em; color: var(--bad); pointer-events: none; }
+    .hash { font-family: var(--mono); font-size: 12px; color: var(--gold-bright); word-break: break-all; }
+    .big { font-family: var(--display); font-size: 28px; color: var(--gold); line-height: 1; }
+    .stat { display: flex; flex-direction: column; gap: 2px; min-width: 78px; }
+    .stat .k { font-family: var(--label); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+    .stats { display: flex; gap: 16px; flex-wrap: wrap; margin: 4px 0 10px; }
+    .hud { display: flex; flex-direction: column; gap: 12px; }
+    .hud .panel { padding: 12px 14px; }
+    select { font-family: var(--serif); font-size: 15px; background: var(--bg-soft); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 4px 8px; }
+    .controls { margin-top: 10px; }
+    .controls .btn.on { border-color: var(--bad); color: var(--bad); }
+    table.caps td { padding: 2px 6px; font-size: 13px; }
+    table.caps td:last-child { font-family: var(--mono); font-size: 12px; text-align: right; }
+    .st-GRANTED { color: var(--ok); } .st-DENIED, .st-UNAVAILABLE { color: var(--bad); } .st-REGISTERED, .st-IMPLEMENTED { color: var(--text-muted); }
+    .help { font-size: 14px; color: var(--text-dim); }
+    .help kbd { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--border); border-radius: 2px; padding: 0 4px; }
+  </style>
+</head>
+<body>
+  <canvas id="mycelium-canvas" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="page">
+    <header class="topbar">
+      <img src="https://shine.univrs.io/static/hero-sun-v2.webp" alt="SunLion">
+      <div class="crumbs"><a href="../">VUDO demos</a> / cube</div>
+      <div class="spacer"></div>
+      <button class="btn theme-toggle" type="button">Light</button>
+    </header>
+
+    <h1>Cube · minimal presentation</h1>
+    <p class="lede">A Spirit ticking at a fixed 60 Hz and presenting through <code>host_gpu_*</code>: real WebGPU or WebGL2 behind the
+      browser <code>vudo_world_v1</code> host. Deny rendering and the world keeps ticking; replay the recorded input headlessly and the
+      state hash matches. RFC 0003 §3.5, §11.2, §12.1, §14 (P4).</p>
+
+    <div class="stage-grid">
+      <section>
+        <div class="stage" id="stage">
+          <canvas id="view" tabindex="0" aria-label="Spirit render surface"></canvas>
+          <div class="tag" id="tag">-</div>
+          <div class="rec" id="rec"></div>
+          <div class="veil" id="veil"><span id="veil-title">render denied</span><small id="veil-sub">the Spirit keeps ticking; the hash keeps advancing</small></div>
+        </div>
+        <div class="row controls">
+          <button class="btn" id="render-toggle">Deny render</button>
+          <button class="btn" id="gpu-toggle">Simulate no GPU</button>
+          <button class="btn primary" id="record">Restart + record</button>
+          <button class="btn" id="stop" disabled>Stop recording</button>
+          <button class="btn primary" id="replay">Replay headless</button>
+        </div>
+        <div class="row controls">
+          <label class="muted" for="guest">guest</label><select id="guest"></select>
+          <label class="muted" for="backend">backend</label>
+          <select id="backend">
+            <option value="auto">auto (WebGPU, else WebGL2)</option>
+            <option value="webgpu">WebGPU only</option>
+            <option value="webgl2">WebGL2 only</option>
+            <option value="none">none (no GPU)</option>
+          </select>
+        </div>
+        <p class="help" id="help" style="margin-top:8px"></p>
+      </section>
+
+      <aside class="hud">
+        <section class="panel">
+          <h2>World <span class="badge idle" id="world-badge">loading</span></h2>
+          <div class="stats">
+            <div class="stat"><span class="k">tick</span><span class="big" id="tick">-</span></div>
+            <div class="stat"><span class="k">fps</span><span class="big" id="fps">-</span></div>
+            <div class="stat"><span class="k">ticks/s</span><span class="big" id="tps">-</span></div>
+          </div>
+          <dl class="kv">
+            <dt>state hash</dt><dd class="hash" id="hash">-</dd>
+            <dt>guest</dt><dd id="guest-info">-</dd>
+            <dt>loop</dt><dd id="loop-info">-</dd>
+            <dt>input</dt><dd id="input-info">-</dd>
+            <dt>pointer lock</dt><dd id="lock-info">-</dd>
+          </dl>
+        </section>
+
+        <section class="panel">
+          <h2>Renderer <span class="badge idle" id="render-badge">-</span></h2>
+          <dl class="kv">
+            <dt>backend</dt><dd id="backend-info">-</dd>
+            <dt>adapter</dt><dd id="adapter-info">-</dd>
+            <dt>surface</dt><dd id="surface-info">-</dd>
+            <dt>last frame()</dt><dd id="frame-info">-</dd>
+            <dt>packets</dt><dd id="packet-info">-</dd>
+            <dt>resources</dt><dd id="res-info">-</dd>
+          </dl>
+        </section>
+
+        <section class="panel">
+          <h2>Capabilities</h2>
+          <table class="data caps"><tbody id="caps"></tbody></table>
+        </section>
+
+        <section class="panel">
+          <h2>Replay <span class="badge idle" id="replay-badge">not run</span></h2>
+          <dl class="kv">
+            <dt>recording</dt><dd id="rec-info">-</dd>
+            <dt>kernel log</dt><dd id="vcil-info">-</dd>
+            <dt>live hash</dt><dd class="hash" id="rp-live">-</dd>
+            <dt>replay hash</dt><dd class="hash" id="rp-replay">-</dd>
+            <dt>replay</dt><dd id="rp-info">-</dd>
+          </dl>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel" style="margin-top:16px">
+      <h2>Log</h2>
+      <div class="log" id="log"></div>
+    </section>
+
+    <footer class="foot">
+      Headless oracle: <code>node demos/cube/run.mjs</code>. Host: <code>demos/_shared/vudo-host.js</code>; renderers:
+      <code>gpu-webgpu.js</code>, <code>gpu-webgl2.js</code> (loaded lazily); input and pointer lock: <code>browser-io.js</code>.
+    </footer>
+  </main>
+
+  <script type="module">
+    import { initSoul } from '../_shared/soul.js';
+    import { WorldHost, CapabilityPolicy, defaultConfig, systemClock, FAMILIES, CAP_STATE, statusName } from '../_shared/vudo-host.js';
+    import { attachBrowserIO } from '../_shared/browser-io.js';
+    import { cssColor } from '../_shared/gpu-common.js';
+    import { sha256, hex } from '../_shared/sha256.js';
+    import { SpiritRun, FrameLoop, LOOP, replayHeadless, cloneLog, logEventCount } from './cube.js';
+    import { GUESTS, DEFAULT_GUEST } from './guests.js';
+
+    initSoul();
+    const $ = (id) => document.getElementById(id);
+    const logEl = $('log');
+    const log = (msg, cls = '') => {
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = `${new Date().toISOString().slice(11, 23)}  ${msg}`;
+      logEl.prepend(line);
+    };
+    const STATE_NAME = Object.fromEntries(Object.entries(CAP_STATE).map(([k, v]) => [v, k]));
+    const params = new URLSearchParams(location.search);
+
+    // ----- guest + backend selection ---------------------------------------
+    const guestId = GUESTS.some((g) => g.id === params.get('guest')) ? params.get('guest') : DEFAULT_GUEST;
+    const guest = GUESTS.find((g) => g.id === guestId);
+    for (const g of GUESTS) $('guest').append(new Option(g.label, g.id, false, g.id === guestId));
+    const want = ['auto', 'webgpu', 'webgl2', 'none'].includes(params.get('backend')) ? params.get('backend') : 'auto';
+    $('backend').value = want;
+    const reload = () => {
+      const p = new URLSearchParams({ guest: $('guest').value, backend: $('backend').value });
+      location.search = p.toString();
+    };
+    $('guest').addEventListener('change', reload);
+    $('backend').addEventListener('change', reload);
+
+    let canvas = $('view');
+    const clearFromTheme = () => cssColor(getComputedStyle(document.documentElement).getPropertyValue('--bg-soft'));
+
+    /**
+     * A lost device makes world.render UNAVAILABLE (§11.2: the Spirit keeps
+     * ticking). In auto mode a lost WebGPU device first falls back to WebGL2
+     * on a fresh canvas; the host re-announces the live resources to it.
+     */
+    async function onLost(why) {
+      log(`GPU lost (${backend ? backend.name : '?'}): ${why}`, 'bad');
+      if (want === 'auto' && backend?.name === 'WebGPU') {
+        const fresh = canvas.cloneNode();
+        canvas.replaceWith(fresh);
+        canvas = fresh;
+        io.detach();
+        io = attachIO();
+        const { createWebGL2Backend } = await import('../_shared/gpu-webgl2.js');
+        let b = null;
+        try { b = createWebGL2Backend(canvas, { onLost }); } catch (e) { log(`WebGL2 init failed: ${e.message}`, 'bad'); }
+        if (b) {
+          b.setClearColor(clearFromTheme());
+          backend = b;
+          host.setGpuBackend(b);
+          log(`renderer: fell back to ${b.name} (${b.detail}); live resources re-announced`);
+          return;
+        }
+      }
+      gpuLost = why;
+    }
+
+    /** WebGPU first, WebGL2 as a lazy fallback (RFC 0003 §14.3). */
+    async function makeBackend() {
+      if (want === 'none') return null;
+      if (want === 'auto' || want === 'webgpu') {
+        const { createWebGPUBackend } = await import('../_shared/gpu-webgpu.js');
+        const b = await createWebGPUBackend(canvas, { onLost }).catch((e) => { log(`WebGPU init failed: ${e.message}`, 'bad'); return null; });
+        if (b) return b;
+        log('WebGPU unavailable here' + (want === 'auto' ? '; loading the WebGL2 fallback' : ''));
+      }
+      if (want === 'auto' || want === 'webgl2') {
+        const { createWebGL2Backend } = await import('../_shared/gpu-webgl2.js');
+        try {
+          const b = createWebGL2Backend(canvas, { onLost });
+          if (b) return b;
+        } catch (e) { log(`WebGL2 init failed: ${e.message}`, 'bad'); }
+        log('WebGL2 unavailable here');
+      }
+      return null;
+    }
+
+    let gpuLost = null;
+    let io = null;
+    let backend = await makeBackend();
+    backend?.setClearColor(clearFromTheme());
+    new MutationObserver(() => backend?.setClearColor(clearFromTheme())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    // ----- world ----------------------------------------------------------
+    const bytes = new Uint8Array(await (await fetch(guest.path)).arrayBuffer());
+    const guestSha = hex(sha256(bytes));
+    $('help').innerHTML = (guest.loop === 'guest'
+      ? 'Click the view to focus it. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows move the cube: the kernel command SetVelocity, authoritative and logged. '
+        + 'Drag with the primary button to orbit the camera, wheel to zoom: presentation only, the hash ignores them.'
+      : 'Click the view to focus it. <kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> yaw, <kbd>↑</kbd><kbd>↓</kbd> / <kbd>W</kbd><kbd>S</kbd> pitch, '
+        + '<kbd>Space</kbd> reverses the spin, wheel changes the spin rate, drag (primary button) turns the cube and requests the pointer lock (<kbd>Esc</kbd> releases the browser lock).')
+      + " Every event becomes an InputEvent v1 record (HID key codes) in <code>host_input_poll</code>'s queue.";
+    $('guest-info').textContent = `${guest.id}${guest.stand_in ? ' (DEV stand-in, not the DOL Spirit)' : ''} · sha256 ${guestSha.slice(0, 16)}… · ${bytes.length} B`;
+
+    // Capability decisions are applied only at loop boundaries (§11.3).
+    const want_ = { renderDenied: false, gpuOff: false };
+    let host, run, loop;
+    const attachIO = () => attachBrowserIO(host, canvas, { onLock: (on) => log(`browser pointer lock ${on ? 'acquired' : 'released'}`) });
+    let recording = { since: 0, frozen: null };
+
+    function newHost() {
+      const h = new WorldHost(new CapabilityPolicy('granted'), defaultConfig({ clock: systemClock() }));
+      if (backend) h.setGpuBackend(backend);
+      return h;
+    }
+    function applyCaps() {
+      host.setPolicy('world.render', want_.renderDenied ? 'denied' : 'granted');
+      host.setUnavailable('world.render', !backend || want_.gpuOff || gpuLost !== null);
+    }
+
+    async function start() {
+      const h = newHost();
+      const r = await SpiritRun.create(bytes, { host: h });
+      // Swap synchronously, between frames: dispose the old instance first
+      // (it resets the shared backend), then init the new one.
+      run?.dispose();
+      host = h;
+      run = r;
+      if (io) io.setHost(host);
+      else io = attachIO();
+      applyCaps();
+      const s = run.init();
+      loop = new FrameLoop();
+      recording = { since: performance.now(), frozen: null };
+      log(`init() -> ${statusName(s)} · guest ${guest.id} · backend ${backend ? backend.name : 'none'} · state hash via ${run.hashKind}`);
+      $('world-badge').className = 'badge ok';
+      $('world-badge').textContent = 'ticking';
+    }
+    await start();
+    log(backend ? `renderer: ${backend.name} (${backend.detail})` : 'renderer: none. world.render is UNAVAILABLE and the Spirit keeps ticking (§11.2)', backend ? '' : 'bad');
+
+    // ----- §3.5 frame loop ------------------------------------------------
+    // host-driven (dev stand-in): this page runs the accumulator and calls
+    // tick() x n, then frame(alpha). guest-driven (DOL cube): the guest runs
+    // the same accumulator inside frame() from host_time_monotonic_us.
+    const hostDriven = guest.loop === 'host';
+    let last = performance.now();
+    let fpsFrames = 0, fpsAt = last, fpsTick0 = 0, fps = 0, tps = 0, hudAt = 0, accepted = 0;
+    function frame(now) {
+      const elapsed = now - last;
+      last = now;
+      applyCaps();
+      if (hostDriven) {
+        const { steps, alpha } = loop.advance(elapsed);
+        for (let i = 0; i < steps; i++) run.tick();
+        run.frame(alpha);
+      } else {
+        run.frame();
+      }
+      if (run.renderStatus() === 0) accepted++;
+      fpsFrames++;
+      if (now - fpsAt >= 1000) {
+        const t = run.worldTick();
+        fps = (fpsFrames * 1000) / (now - fpsAt); tps = ((t - fpsTick0) * 1000) / (now - fpsAt);
+        fpsFrames = 0; fpsAt = now; fpsTick0 = t;
+      }
+      if (now - hudAt > 100) { hudAt = now; hud(); }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+
+    // ----- HUD ------------------------------------------------------------
+    const renderState = () => STATE_NAME[host.capabilityState('world.render')];
+    function hud() {
+      $('tick').textContent = run.worldTick().toLocaleString();
+      $('fps').textContent = fps ? fps.toFixed(0) : '-';
+      $('tps').textContent = tps ? tps.toFixed(0) : '-';
+      $('hash').textContent = run.stateHash();
+      $('loop-info').textContent = hostDriven
+        ? `host-driven: 60 Hz fixed · clamp ${LOOP.CLAMP_MS} ms · ≤${LOOP.MAX_CATCHUP} catch-up · ${loop.overloads} overload frames (backlog dropped) · tick() x n, frame(alpha)`
+        : `guest-driven: frame() per display frame; the Spirit runs 60 Hz · clamp ${LOOP.CLAMP_MS} ms · ≤${LOOP.MAX_CATCHUP} catch-up itself from host_time_monotonic_us`;
+      $('input-info').textContent = `${logEventCount(run.log)} events consumed by ticks · ${host.input.length} queued`;
+      const ls = io.lockState();
+      $('lock-info').textContent = `guest ${host.pointerLocked ? 'holds lock (deltas)' : 'unlocked (absolute)'} · browser ${ls.browser ? 'locked' : 'unlocked'}${ls.error ? ` · ${ls.error}` : ''}`;
+      const rs = renderState();
+      const name = backend ? backend.name : 'none';
+      $('backend-info').textContent = gpuLost ? `${name} (lost: ${gpuLost})` : name;
+      $('adapter-info').textContent = backend ? backend.detail : 'no WebGPU adapter, no WebGL2 context';
+      const s = host.config.surface;
+      $('surface-info').textContent = `${s.width_px}×${s.height_px} px · DPR ${(s.scale_milli / 1000).toFixed(2)} · refresh ${s.refresh_mhz ? s.refresh_mhz / 1000 + ' Hz' : 'unknown'}`;
+      const rst = run.renderStatus();
+      $('frame-info').textContent = `frame() ${statusName(run.lastFrameStatus)} · render ${statusName(rst)} (${rst})`;
+      $('packet-info').textContent = `${accepted} frames accepted by host_gpu_submit · ${backend ? backend.draws : 0} drawn by ${name}`;
+      const [m, t, mat] = host.liveGpuResources();
+      $('res-info').textContent = `mesh ${m} · texture ${t} · material ${mat}`;
+      const rb = $('render-badge');
+      rb.className = `badge ${rs === 'GRANTED' ? 'ok' : 'bad'}`;
+      rb.textContent = rs === 'GRANTED' ? name : `render ${rs.toLowerCase()}`;
+      $('tag').textContent = `${name} · tick ${run.worldTick()} · ${run.stateHash().slice(0, 12)}`;
+      const frozen = rs !== 'GRANTED';
+      $('stage').classList.toggle('frozen', frozen);
+      $('veil-title').textContent = rs === 'DENIED' ? 'render denied' : 'render unavailable (no GPU)';
+      $('render-toggle').textContent = want_.renderDenied ? 'Allow render' : 'Deny render';
+      $('render-toggle').classList.toggle('on', want_.renderDenied);
+      $('gpu-toggle').textContent = want_.gpuOff ? 'Restore GPU' : 'Simulate no GPU';
+      $('gpu-toggle').classList.toggle('on', want_.gpuOff);
+      $('gpu-toggle').disabled = !backend;
+      const tb = $('caps');
+      tb.replaceChildren(...FAMILIES.map((f) => {
+        const st = STATE_NAME[host.capabilityState(f.query)];
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${f.name}</td><td class="st-${st}">${st}</td>`;
+        return tr;
+      }));
+      const fr = recording.frozen;
+      $('rec').textContent = fr ? '' : '● REC';
+      $('rec-info').textContent = fr
+        ? `stopped at tick ${fr.log.ticks} · ${logEventCount(fr.log)} events`
+        : `recording since init · tick ${run.worldTick()} · ${logEventCount(run.log)} events · ${run.log.calls.size} logged host results`;
+      const vcil = run.kernelLog();
+      $('vcil-info').textContent = vcil ? `VCIL v1 · ${vcil.length} B · ${new DataView(vcil.buffer).getUint32(8, true)} records · dropped ${new DataView(vcil.buffer).getUint32(12, true)}` : 'guest exports no kernel-input log (dev stand-in)';
+      $('stop').disabled = !!fr;
+    }
+
+    // ----- controls -------------------------------------------------------
+    $('render-toggle').addEventListener('click', () => {
+      want_.renderDenied = !want_.renderDenied;
+      log(`world.render policy -> ${want_.renderDenied ? 'DENIED' : 'GRANTED'} (applied at the next loop boundary)`);
+    });
+    $('gpu-toggle').addEventListener('click', () => {
+      want_.gpuOff = !want_.gpuOff;
+      log(`world.render ${want_.gpuOff ? 'UNAVAILABLE (simulated GPU loss)' : 'available again'}`);
+    });
+    $('record').addEventListener('click', async () => {
+      await start();
+      $('replay-badge').className = 'badge idle';
+      $('replay-badge').textContent = 'not run';
+      log('restarted the Spirit; recording the kernel-input log from init');
+    });
+    $('stop').addEventListener('click', () => {
+      recording.frozen = { log: cloneLog(run.log), hash: run.stateHash(), vcil: run.kernelLog() };
+      log(`recording stopped at tick ${recording.frozen.log.ticks}, live hash ${recording.frozen.hash.slice(0, 16)}`);
+      hud();
+    });
+    async function replay() {
+      // Between guest calls: the live log and hash are consistent here.
+      const src = recording.frozen ?? { log: cloneLog(run.log), hash: run.stateHash(), vcil: run.kernelLog() };
+      $('replay-badge').className = 'badge idle';
+      $('replay-badge').textContent = 'running';
+      const r = await replayHeadless(bytes, src.log);
+      const vcilSame = !src.vcil || (r.kernelLog && r.kernelLog.length === src.vcil.length && r.kernelLog.every((b, i) => b === src.vcil[i]));
+      const ok = r.hash === src.hash && r.complete && vcilSame;
+      $('rp-live').textContent = src.hash;
+      $('rp-replay').textContent = r.hash;
+      $('rp-info').textContent = `${r.ticks} ticks · ${src.log.trace.length} calls · ${logEventCount(src.log)} events · fresh headless host, fake GPU · ${r.ms.toFixed(1)} ms`
+        + (src.vcil ? ` · VCIL ${vcilSame ? 'identical' : 'DIFFERS'} (${src.vcil.length} B)` : '') + (r.divergence ? ` · diverged: ${r.divergence}` : '');
+      $('replay-badge').className = `badge ${ok ? 'ok' : 'bad'}`;
+      $('replay-badge').textContent = ok ? 'match' : 'mismatch';
+      log(`replay headless: ${r.ticks} ticks -> ${r.hash.slice(0, 16)} vs live ${src.hash.slice(0, 16)}: ${ok ? 'MATCH' : 'MISMATCH'}`, ok ? 'ok' : 'bad');
+      return { ok, live: src.hash, replay: r.hash, ticks: r.ticks, vcilSame };
+    }
+    $('replay').addEventListener('click', replay);
+
+    // Read-only handle for automated browser checks.
+    window.__cube = {
+      get tick() { return run.worldTick(); },
+      get hash() { return run.stateHash(); },
+      get backend() { return backend ? backend.name : 'none'; },
+      get renderState() { return renderState(); },
+      get frameStatus() { return run.lastFrameStatus; },
+      get draws() { return backend ? backend.draws : 0; },
+      replay,
+    };
+  </script>
+</body>
+</html>
