@@ -1,0 +1,231 @@
+{
+  "runner": "demos/godseye/run.mjs",
+  "node": "v22.22.0",
+  "default_guest": "dev",
+  "guests": {
+    "dev": {
+      "path": "dev-guest/orrery-dev.wasm",
+      "sha256": "70d302328c6a158a4435f044af128986fa4e1ef2860abab1d98b4cd113034706",
+      "stand_in": true,
+      "frames": 620,
+      "ticks": 622,
+      "items": 1010,
+      "live_hash": "0865bae9fbf221e37d6bbb72da197156f1bceae8018a5bb85d76aa6d59c4ceb2",
+      "replay_hash": "0865bae9fbf221e37d6bbb72da197156f1bceae8018a5bb85d76aa6d59c4ceb2",
+      "render_denied_hash": "0865bae9fbf221e37d6bbb72da197156f1bceae8018a5bb85d76aa6d59c4ceb2",
+      "snapshots": 11,
+      "golden": null
+    }
+  },
+  "golden": null,
+  "passed": 41,
+  "total": 41,
+  "ok": true,
+  "checks": [
+    {
+      "name": "dev guest .wasm rebuilt from src/ is identical",
+      "ok": true,
+      "detail": "dev-guest/build.sh --check"
+    },
+    {
+      "name": "inspector: synthetic frame decodes (i64 extremes, Q16.16, Q2.30)",
+      "ok": true,
+      "detail": "4 records, tick 0xfedcba9876543210"
+    },
+    {
+      "name": "inspector: parent chain walks to the root",
+      "ok": true,
+      "detail": "9 > 8 > 7 > 0"
+    },
+    {
+      "name": "inspector: parent cycle reported, not followed",
+      "ok": true,
+      "detail": "cycle"
+    },
+    {
+      "name": "inspector: negative: malformed frames are rejected",
+      "ok": true,
+      "detail": "magic, version, record_size, count vs length, truncated"
+    },
+    {
+      "name": "overlay: BigInt sector deltas exact at 1e9-1e10 m",
+      "ok": true,
+      "detail": "Δ = 0.0000152587890625 m (1 ulp); naive f32 global would give 0 m"
+    },
+    {
+      "name": "overlay: deltas beyond 2^53 m stay exact (integer first)",
+      "ok": true,
+      "detail": "3071 m between sectors 2^62-3 and 2^62"
+    },
+    {
+      "name": "overlay: grid step adapts (sub-sector, sectors, 2^k sectors)",
+      "ok": true,
+      "detail": "1 m, 8192 m (8 sectors), 1048576 sectors"
+    },
+    {
+      "name": "overlay: floorDiv rounds toward -inf for negative sectors",
+      "ok": true,
+      "detail": "-1/8 -> -1, -9/8 -> -2"
+    },
+    {
+      "name": "overlay: scale bar picks 1-2-5 lengths",
+      "ok": true,
+      "detail": "100000 m = 81.0 px"
+    },
+    {
+      "name": "[dev] exports the P5 contract",
+      "ok": true,
+      "detail": "core + persistence + replay + presentation"
+    },
+    {
+      "name": "[dev] init and every frame() succeed",
+      "ok": true,
+      "detail": "init 0, 620 frames"
+    },
+    {
+      "name": "[dev] guest-owned §3.5 loop: hitch clamped, catch-up <= 4",
+      "ok": true,
+      "detail": "world_tick 622 after 620 frame() (one 400 ms hitch)"
+    },
+    {
+      "name": "[dev] render allowed: one valid packet per frame",
+      "ok": true,
+      "detail": "620 packets accepted by host_gpu_submit"
+    },
+    {
+      "name": "[dev] packets: frame_id up, unit quats, perspective [0,1]",
+      "ok": true,
+      "detail": "620/620, up to 1010 items, 1 point + 1 directional lights"
+    },
+    {
+      "name": "[dev] inspect(): frames parse, tick matches world_tick",
+      "ok": true,
+      "detail": "8/8 sampled frames, independent DataView decode agrees"
+    },
+    {
+      "name": "[dev] overlay alignment: every entity lands on its packet item",
+      "ok": true,
+      "detail": "8080/8080 records matched, worst relative error 5.67e-8 (f32 bound 6e-8)"
+    },
+    {
+      "name": "[dev] overlay: markers project within 0.5 px of the geometry",
+      "ok": true,
+      "detail": "1010 on screen in god view (frame 330), 1010 within 0.5 px"
+    },
+    {
+      "name": "[dev] overlay: f32 error budget held at every sampled zoom",
+      "ok": true,
+      "detail": "worst 1.60e-3 px (frame 505); at frame 505 naive global f32 would be 674 px (12.2 m), camera-relative 1.60e-3 px"
+    },
+    {
+      "name": "[dev] overlay: trails recorded for planets, moons, avatar",
+      "ok": true,
+      "detail": "8 trails"
+    },
+    {
+      "name": "[dev] renderer: 1010 items -> one instanced draw per (mesh, material)",
+      "ok": true,
+      "detail": "9 batches + 1 sky draw, CPU batching 0.41 ms/frame"
+    },
+    {
+      "name": "[dev] renderer: point light inside a body -> self-lit; one highlight",
+      "ok": true,
+      "detail": "1 emissive, 1 highlighted"
+    },
+    {
+      "name": "[dev] renderer: frame uniforms (lights, log depth, sky)",
+      "ok": true,
+      "detail": "1 dir, 1 point, log-depth coef 2.509e-2"
+    },
+    {
+      "name": "[dev] set_focus + inspect + frame() x40 (no clock) leave the hash",
+      "ok": true,
+      "detail": "0865bae9fbf221e3"
+    },
+    {
+      "name": "[dev] negative: set_focus rejects unknown / stale ids",
+      "ok": true,
+      "detail": "statuses -10 -7"
+    },
+    {
+      "name": "[dev] camera-only input after movement never changes the hash",
+      "ok": true,
+      "detail": "without camera input 0865bae9fbf221e3 == 0865bae9fbf221e3"
+    },
+    {
+      "name": "[dev] extra camera input + inspect/set_focus every frame: same hash",
+      "ok": true,
+      "detail": "620 inspect() calls, 92 set_focus calls"
+    },
+    {
+      "name": "[dev] negative: removing WASD changes the hash",
+      "ok": true,
+      "detail": "without movement e8283bb490ce1b30"
+    },
+    {
+      "name": "[dev] render denied: no packets, no resources",
+      "ok": true,
+      "detail": "render_status -1"
+    },
+    {
+      "name": "[dev] render denied hash == render allowed hash",
+      "ok": true,
+      "detail": "0865bae9fbf221e3 @ tick 622"
+    },
+    {
+      "name": "[dev] render unavailable hash == render allowed hash",
+      "ok": true,
+      "detail": "0865bae9fbf221e3"
+    },
+    {
+      "name": "[dev] render toggled live hash == render allowed hash",
+      "ok": true,
+      "detail": "200 frames refused"
+    },
+    {
+      "name": "[dev] host-results replay headless == live hash",
+      "ok": true,
+      "detail": "622 ticks, 94 events, 225.1 ms"
+    },
+    {
+      "name": "[dev] guest VCIL replay (set_replay + tick) == live hash",
+      "ok": true,
+      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 3.1 ms"
+    },
+    {
+      "name": "[dev] snapshot + restore in place + continue == uninterrupted",
+      "ok": true,
+      "detail": "restored at tick 240, final 0865bae9fbf221e3"
+    },
+    {
+      "name": "[dev] restore into a dirty instance + replay == uninterrupted",
+      "ok": true,
+      "detail": "restore 0, hash at 240 equal, final 0865bae9fbf221e3"
+    },
+    {
+      "name": "[dev] negative: corrupted snapshot rejected, state kept",
+      "ok": true,
+      "detail": "restore -> -2"
+    },
+    {
+      "name": "[dev] negative: truncated snapshot rejected",
+      "ok": true,
+      "detail": "restore -> -2"
+    },
+    {
+      "name": "[dev] time travel: restore + set_replay reproduce recorded hashes",
+      "ok": true,
+      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 1.2 ms"
+    },
+    {
+      "name": "[dev] time travel: scrubbing forward continues the replay",
+      "ok": true,
+      "detail": "from 60 by 5 ticks"
+    },
+    {
+      "name": "[dev] negative: travel over a tampered VCIL record is a mismatch",
+      "ok": true,
+      "detail": "record for tick 123 nudged; reached 5ca1439a26a0e7a6 vs recorded 57ae26e22a4d3612 at 126"
+    }
+  ]
+}

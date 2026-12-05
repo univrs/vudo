@@ -1,0 +1,23 @@
+{
+  "id": "godseye",
+  "title": "God's Eye",
+  "summary": "A seeded star system from a 1 m avatar to 10^10 m in i64 sectors: instanced rendering, sector grid, orbit trails, inspector and deterministic time travel, all read from the guest's own exports.",
+  "spirit": "orrery",
+  "phase": "P5",
+  "rfc": [
+    "§4.3",
+    "§5.2",
+    "§12.2",
+    "§12.3",
+    "§12.4",
+    "§21"
+  ],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 40,
+  "tags": [
+    "spatial",
+    "time-travel",
+    "inspector"
+  ]
+}

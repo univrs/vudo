@@ -11,6 +11,7 @@ python3 -m http.server -d demos 8080   # then open http://localhost:8080/
 | [`world-kernel/`](world-kernel/) | RFC 0.2.2 §21.1, §21.5, Appendix A. The Track A kernel compiled to `wasm32-unknown-unknown` reproduces every committed native golden hash. | `node demos/world-kernel/run.mjs` |
 | [`abi-conformance/`](abi-conformance/) | RFC 0.2.2 §21.4 (the browser half of item 9), §10, §11, §14.2. The browser `vudo_world_v1` host passes all shared fixtures and the ported native-only checks. | `node demos/abi-conformance/run.mjs` |
 | [`cube/`](cube/) | RFC 0003 P4 (§3.5, §11.2, §12.1, §14). The DOL cube Spirit (`univrs-dol worlds/spirits/cube/cube.wasm`) renders through real WebGPU or WebGL2 behind `host_gpu_*`. With rendering denied or unavailable it keeps ticking to the same hash. A headless replay of the recorded input reproduces the live hash and the guest's `VCIL` kernel-input log, and the scripted session reaches the univrs-dol golden. | `node demos/cube/run.mjs` |
+| [`godseye/`](godseye/) | RFC 0003 P5 (§3.5, §8, §11.2, §12, §14). A seeded star system from a 1 m avatar to 10^10 m in i64 sectors. Instanced rendering of every RenderPacket item, Profile B overlays (sector grid, orbit trails, labels, scale bar, top-down minimap) drawn from the guest's InspectorFrame, an entity inspector, and time travel: guest snapshots plus `set_replay` of the guest's VCIL log reproduce the hash recorded live at any past tick. Camera input, `set_focus` and `inspect` never move the hash. | `node demos/godseye/run.mjs` |
 
 Each runner exits non-zero on any failure and writes `last-run.json`. The catalog page (`index.html`) shows that file as the Spirit's status badge.
 
@@ -19,6 +20,11 @@ Each runner exits non-zero on any failure and writes `last-run.json`. The catalo
 - `_shared/vudo-host.js`: the browser `vudo_world_v1` host. It is a plain ES module with JSDoc types and needs no bundler. It uses only the `WebAssembly` API, so it runs unmodified in browsers and in Node. It mirrors `univrs-dol/worlds/host/native` operation by operation. By default `host_gpu_*` is the headless fake: it validates, keeps the handles and records the packets. `setGpuBackend()` attaches a real renderer, and `setPointerLockAdapter()` attaches the Pointer Lock API (see "Rendering backends" below).
 - `_shared/gpu-webgpu.js` and `_shared/gpu-webgl2.js`: the real renderers. WebGPU is preferred. The page loads WebGL2 lazily with a dynamic `import()`, only when WebGPU is missing or its device is lost. `_shared/gpu-common.js` holds the shared record decoding and matrix math; it is pure and tested by `cube/run.mjs`.
 - `_shared/browser-io.js`: surface size and DPR for `host_surface_info`, keyboard, pointer, wheel and focus events as InputEvent v1 records, and the pointer-lock adapter.
+- `_shared/spirit-run.js`: the world runtime every world page and runner shares (moved from `cube/cube.js`, which re-exports it). `SpiritRun` wraps one guest instance on a `WorldHost`, records the host-results log for headless replay, and exposes the optional P5 exports (`takeSnapshot`, `restore`, `setReplay`, `inspect`, `setFocus`).
+- `_shared/inspector.js`: InspectorFrame v1 parsing and the integer-first position math (`deltaM`, `relToSector`, parent chains).
+- `_shared/overlay.js`: the Profile B overlays drawn on a 2D canvas above the GPU canvas, plus their pure math (camera from the packet, projection, grid steps, f32 error budget).
+- `_shared/timeline.js`: live hash recording, periodic guest snapshots, and `travelTo` (restore the nearest snapshot, `set_replay` the VCIL log, tick forward, compare with the recorded hash).
+- `_shared/gpu-shaders.js`: the WGSL and GLSL sources of the instanced pipeline and the sky, side by side.
 - `_shared/sha256.js`: synchronous SHA-256. Host imports are synchronous, and WebCrypto is async-only.
 - `_shared/abi-toml.js`: a parser for the TOML subset used by the ABI file, plus the guest WAT generator, which matches the native harness.
 - `_shared/soul.css` and `_shared/soul.js`: the Univrs visual soul. `soul.js` contains the theme code and the mycelium canvas, ported from `univrs.io/js/main.js`.
@@ -54,12 +60,55 @@ Vendored files are never re-blessed here. A drift failure means re-vendor on pur
 - **Replay.** `SpiritRun` records the order of export calls and every nondeterministic host result the guest consumed: input snapshots, clock readings and pointer-lock statuses. "Replay headless" re-issues them on a fresh instance with the fake GPU and every capability granted, then compares the state hash. For the cube it also compares the guest's own `VCIL` kernel-input log byte for byte. Render statuses are not replayed, so a Spirit whose state depended on rendering would fail.
 - **Golden.** `cube/scripts.js` ports the scripted session from univrs-dol `worlds/host/native/tests/spirit_cube.rs`. `run.mjs` requires the final hash to equal `vendor/script_state_hash.hex` at tick 634.
 
-## Rendering backends (P4)
+## The God's Eye demo (P5)
+
+- **Guests.** `godseye/dev-guest/orrery-dev.wasm` is a DEV STAND-IN written in Rust (`dev-guest/src`, built by `dev-guest/build.sh`, checked for drift by the runner when cargo is present). It implements the orrery export contract below with a star, 4 planets out to 9.6·10⁸ m, 3 moons, a ground patch with an avatar, and 1000 asteroids, so the page could be built before the DOL orrery Spirit existed. The page shows a red "DEV stand-in guest" badge while it runs. When univrs-dol `worlds/spirits/orrery/orrery.wasm` lands it is vendored under `godseye/vendor/` with its golden and becomes the default; the stand-in stays selectable with `?guest=dev`.
+- **Loop.** Guest-owned (vudo-world-v1.toml world.core.v1 notes): the page calls `frame()` once per `requestAnimationFrame` and the guest runs the §3.5 accumulator from `host_time_monotonic_us`.
+- **Per frame.** `frame()`; then `inspect()` for the InspectorFrame of the same tick; the selection highlight is matched to its packet item; `present()`; the overlays draw from the packet camera and the InspectorFrame; the timeline records the hash.
+- **Precision readout.** For every on-screen entity the HUD computes the worst on-screen error of the camera-relative f32 coordinates the GPU gets (|p|·2⁻²⁴ converted to px at its depth) and what a naive global f32 position would cost. Next to the avatar, 2·10⁸ m from the origin, the naive error is hundreds of pixels; the camera-relative one stays far below a pixel.
+- **Time travel.** Every 120 ticks the page calls `snapshot()` and keeps the bytes; after every live frame it records the guest's state hash for the tick it observed (a frame may commit up to 4 ticks; unobserved ticks have no recorded hash and scrub targets snap to observed ones). Clicking the strip pauses the live instance and drives a second instance on a frozen manual clock: `restore(len)` of the nearest snapshot, `set_replay(len)` of the live VCIL log, `tick()` up to the target. The badge is green ("deterministic") when the reached hash equals the recorded one and red ("mismatch") otherwise. "Return to live" disposes the travel instance, re-announces the live resources to the renderer and resumes.
+- **Replay headless.** Runs both the host-results replay (`replayHeadless`, as on the cube page) and the guest's own VCIL replay from init, and compares both with the live hash.
+- **Runner.** `godseye/run.mjs` checks InspectorFrame parsing (synthetic frames with i64 extremes, a cycle, malformed frames), the overlay math (BigInt deltas exact past 2^53 m, grid steps, every InspectorFrame entity landing within f32 rounding of its packet item, markers within 0.5 px), instanced batching, packet validity, render denied/unavailable/toggled hashes, both replays, snapshot/restore/continue (in place and into a dirty instance), time travel at seeded random ticks, and negative oracles: removing WASD changes the hash, a tampered VCIL record is a mismatch, corrupted and truncated snapshots are rejected, `set_focus` rejects unknown and stale ids.
+
+### World Spirits: the export contract and how to plug in
+
+A world Spirit that exports the following gets the shared overlay, inspector and timeline for free. All exports return `i32` unless noted; pointers stay valid until the next call into the guest.
+
+| export | meaning |
+|---|---|
+| `memory`, `init()`, `tick()`, `frame()` | world.core.v1. `frame()` runs the guest-owned §3.5 loop and presents. |
+| `state_hash_ptr()` | pointer to the 32-byte committed state hash (mandatory since univrs-dol `8b717df`). |
+| `world_tick() -> i64` | committed tick. |
+| `snapshot()`, `snapshot_ptr()` | canonical snapshot length, then its bytes. |
+| `scratch_ptr(len)` | a guest buffer of at least `len` bytes, or 0. |
+| `restore(len)` | restore from the snapshot in scratch; returns a status. |
+| `input_log_ptr()`, `input_log_len()` | the VCIL kernel-input log. |
+| `set_replay(len)` | read a VCIL log from scratch; later `tick()` calls consume it. |
+| `set_focus(index, generation)` | presentation only; `0xFFFFFFFF` clears. |
+| `inspect()`, `inspect_ptr()` | InspectorFrame v1 length, then its bytes (layout in `_shared/inspector.js`). |
+| `render_status()` | status of the last render-family call. |
+
+To add a world page:
+
+1. Create the run with `SpiritRun.create(bytes, {host})` from `_shared/spirit-run.js`. Check `missingTravelExports(run)` from `_shared/timeline.js`: time travel is offered only when nothing is missing.
+2. Make the backend deferred and set the look: `backend.setDeferred(true)`, `backend.setLook({background: 'space'})`.
+3. Each `requestAnimationFrame`: `run.frame()`; `timeline.observe(run)`; `frame = parseInspectorFrame(run.inspect())`; `trails.observe(frame)`; `backend.present({highlight: matchItem(backend.pending, relToSector(selected.pos, backend.pending.cameraSector))})`; `overlay.draw({packet: backend.pending, frame, trails, selected, hover, show})`.
+4. Selection: `overlay.pick(x, y)` on a click, then `run.setFocus(index, generation)`. The inspector panel needs only the InspectorFrame (`parentChain`, `deltaM`, `kindName`).
+5. Time travel: `travelTo(travelRun, timeline, run.kernelLog(), tick)` on a second instance with a `ManualClock` that never advances, so its `frame()` presents without ticking.
+6. Copy `godseye/run.mjs` sections 2 to 4 for the runner; they only use the export contract.
+
+Kinds are 1 star, 2 planet, 3 moon, 4 asteroid, 5 avatar, 6 ground and 7 frame (orbit pivots and tilts, never drawn). Unknown kinds keep their number and get a neutral style.
+
+## Rendering backends (P4, P5)
 
 A backend is a plain object with `createMesh`, `createTexture`, `createMaterial`, `destroy`, `submit` and `reset`. `vudo-host.js` calls it only after the host has validated the call and committed the change, and it passes host-owned copies. It never sees guest memory. Backend exceptions are logged and swallowed, so a backend can never change a status code or skip validation. `cube/run.mjs` checks this with a recording backend and with one that throws on every call. When a backend is attached mid-run, the host re-announces the live resources to it. The page uses this to swap a lost WebGPU device for WebGL2.
 
 - **Resources.** A MeshDesc becomes vertex and index buffers. Both vertex formats are expanded to position, normal and uv. Format 1 has no normals, so the shader uses the flat face normal. A TextureDesc becomes an `rgba8unorm`(-`srgb`) texture. A MaterialDesc becomes a base colour plus a texture binding.
-- **Drawing.** `submit` draws the packet immediately. It uses depth testing (`less`) and culls back faces (front faces are CCW). Opaque and mask items are drawn first, then blend items. One directional light (the first in the packet) and a small ambient term are used; point lights are ignored. There are no compute shaders and no indirect draws (RFC 0003 §14.3).
+- **Drawing (P5).** Items are batched by (mesh, material) in first-appearance order and drawn with one instanced call per batch (`buildBatches` in `gpu-common.js`): WebGPU `drawIndexed(count, instances, 0, 0, firstInstance)`, WebGL2 `drawElementsInstanced` with the instance attributes re-pointed per batch (WebGL2 has no base instance). Per-instance data is 48 B (translation, emissive flag, rotation, scale, highlight flag); the vertex shader rebuilds T·R·S and uses R·S⁻¹ for normals. Opaque and mask batches go first, then blend batches. Depth testing is `less` with back faces culled (front faces CCW). There are no compute shaders and no indirect draws (RFC 0003 §14.3). 1010 items take 9 instanced draws plus one sky draw.
+- **Lighting (P5).** Up to 4 directional lights and 16 point lights, plus ambient. Point lights use the glTF KHR_lights_punctual falloff (intensity / d², with the range window when `range` > 0). An item whose bounding sphere contains a point light is drawn self-lit, so a star mesh around its own light is not black. Shading is done in eye-relative coordinates, so flat normals from screen derivatives stay clean 10⁹ m from the sector origin. Colours pass a soft shoulder above 0.8 instead of a hard clamp.
+- **Depth (P5).** Depth is logarithmic in view distance (`frag_depth` / `gl_FragDepth`, coefficient 1 / log2(far + 1) from the packet's projection), so one frame holds a 1 m avatar and a 10¹⁰ m system without z-fighting. Clipping still uses the packet's matrix. An orthographic projection falls back to normal depth.
+- **Background (P5).** `setLook({background: 'space'})` makes the host draw a sky: a dark gradient, a faint warm band, and three procedural star layers on a cube-face grid with solid-angle compensation, sized from the screen-space derivative of the view direction so stars stay 1 to 2 px at any zoom. The default stays the plain clear colour (the cube page).
+- **Deferred present and highlight (P5).** `setDeferred(true)` keeps the last validated packet and draws it on `present({highlight})`. The God's Eye page reads the InspectorFrame of the same tick first and passes the index of the item that matches the selected entity (`matchItem`), which gets a gold rim. Only validated packets are drawn, and the backend still never sees guest memory or decides a status.
 - **No GPU.** If neither WebGPU nor WebGL2 is available, or the device is lost with no fallback, `world.render` becomes UNAVAILABLE. Render calls return `RESOURCE_UNAVAILABLE`, the Spirit keeps ticking, and the page shows it (§11.2).
 - **Headless WebGPU.** In headless Chromium under WSL, WebGPU devices work but canvas presentation loses the device ("A valid external Instance reference no longer exists"). The page then falls back to WebGL2 on a fresh canvas. The WebGPU backend was verified by rendering into an offscreen texture and reading it back.
 
@@ -72,10 +121,10 @@ These are in the ABI TOML notes since univrs-dol `8545342` (InputEvent and Rende
 - **Wheel and focus.** The wheel reports 1/1000 line with the DOM sign; pixel deltas count 100/3 CSS pixels per line. Focus is `x` = 1 (gained) or 0 (lost).
 - **Clip space and colour.** `projection_matrix` maps clip z to [0, 1]. The WebGL2 backend remaps it with z' = 2z − w. Colour byte 0 is R, and colours are sRGB-encoded.
 
-These are this host's choices, not ABI decisions:
+These were this host's choices in P4. univrs-dol `8b717df` (P5) adopted all three into the ABI TOML notes, unchanged:
 
 - **Modifiers.** Bit 0 = Shift, 1 = Ctrl, 2 = Alt, 3 = Meta.
-- **Light direction.** `RenderLight.vector` is taken as the direction the light travels (glTF).
+- **Light direction.** `RenderLight.vector` is the direction the light travels (glTF). Point-light shading is optional for v1 renderers; this one does it.
 - **Pointer lock.** `host_pointer_lock` is synchronous, but the Pointer Lock API is asynchronous and needs a user gesture. With no transient user activation the call returns CAPABILITY_DENIED. Otherwise it returns SUCCESS once the request is accepted, and the browser lock follows a frame later. A lock that lands after the guest already released it is dropped.
 
 ## Known divergences from the native host
