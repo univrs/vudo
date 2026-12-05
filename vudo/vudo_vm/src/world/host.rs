@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use super::capability::{decision, effective_state, CapState, Family};
 use super::guest::{disjoint, le, Guest, HEADER_SIZE};
 use super::handles::{
-    decode, HandleTable, InstanceTag, FAMILY_ASSET_REQUEST, FAMILY_MATERIAL, FAMILY_MESH,
+    decode, HandleTable, InstanceId, FAMILY_ASSET_REQUEST, FAMILY_MATERIAL, FAMILY_MESH,
     FAMILY_TEXTURE,
 };
 use super::limits;
@@ -200,10 +200,7 @@ pub mod lifecycle {
 
 /// Wasmtime store data: everything one guest instance can reach.
 pub struct WorldHost {
-    /// Acquired on the first handle allocation, so instances that never
-    /// allocate a world handle (every legacy-only Spirit) do not use up
-    /// one of the 63 per-process tags.
-    tag: Option<InstanceTag>,
+    instance: InstanceId,
     config: WorldConfig,
     last_time_us: i64,
     input: VecDeque<(u32, i64, InputEvent)>,
@@ -220,15 +217,16 @@ pub struct WorldHost {
 }
 
 impl WorldHost {
-    /// New per-instance state. The instance tag is acquired lazily (see
-    /// [`WorldHost::instance_tag`]).
+    /// New per-instance state. Handles live in the host-wide slot tables
+    /// (see [`super::handles`]); dropping the state frees its slots.
     pub fn new(config: WorldConfig) -> Self {
+        let instance = InstanceId::next();
         Self {
-            tag: None,
-            meshes: HandleTable::new(FAMILY_MESH, config.gpu_budget),
-            textures: HandleTable::new(FAMILY_TEXTURE, config.gpu_budget),
-            materials: HandleTable::new(FAMILY_MATERIAL, config.gpu_budget),
-            requests: HandleTable::new(FAMILY_ASSET_REQUEST, config.max_pending_assets),
+            instance,
+            meshes: HandleTable::new(FAMILY_MESH, instance, config.gpu_budget),
+            textures: HandleTable::new(FAMILY_TEXTURE, instance, config.gpu_budget),
+            materials: HandleTable::new(FAMILY_MATERIAL, instance, config.gpu_budget),
+            requests: HandleTable::new(FAMILY_ASSET_REQUEST, instance, config.max_pending_assets),
             config,
             last_time_us: 0,
             input: VecDeque::new(),
@@ -243,9 +241,9 @@ impl WorldHost {
 
     // ----- embedder API --------------------------------------------------
 
-    /// This instance's handle tag, once it has allocated a handle.
-    pub fn instance_tag(&self) -> Option<u8> {
-        self.tag.as_ref().map(InstanceTag::get)
+    /// This instance's identity in the host-wide handle tables.
+    pub fn instance_id(&self) -> InstanceId {
+        self.instance
     }
 
     /// Marks a family as (un)available on this host.
@@ -327,21 +325,6 @@ impl WorldHost {
     /// Capability gate (validation step 1).
     pub fn gate(&self, caps: &CapabilitySet, family: Family) -> Status<()> {
         self.capability_state(caps, family).gate()
-    }
-
-    /// The tag handles of this instance carry; 0 (matches no live handle)
-    /// before the first allocation.
-    fn tag(&self) -> u8 {
-        self.instance_tag().unwrap_or(0)
-    }
-
-    /// The tag for a new handle, acquiring one on first use. RESOURCE_LIMIT
-    /// (step 14, a host budget) if 63 instances already hold tags.
-    fn alloc_tag(&mut self) -> Status<u8> {
-        if self.tag.is_none() {
-            self.tag = Some(InstanceTag::acquire().ok_or(RESOURCE_LIMIT)?);
-        }
-        Ok(self.tag())
     }
 
     fn now_us(&mut self) -> i64 {
@@ -481,8 +464,7 @@ impl WorldHost {
     ) -> Status<i32> {
         let (d, out) = Self::gpu_desc(g, desc_ptr, desc_len, out_ptr, &MESH_DESC)?;
         validate_mesh(&d)?;
-        let tag = self.alloc_tag()?;
-        let h = self.meshes.insert(tag, GpuResource { desc: d })?;
+        let h = self.meshes.insert(GpuResource { desc: d })?;
         g.put_u32(out, h);
         Ok(SUCCESS)
     }
@@ -505,8 +487,7 @@ impl WorldHost {
         if le::u32(&d, 20) != 0 || want != d.len() as u64 {
             return Err(INVALID_ARGUMENT);
         }
-        let tag = self.alloc_tag()?;
-        let handle = self.textures.insert(tag, GpuResource { desc: d })?;
+        let handle = self.textures.insert(GpuResource { desc: d })?;
         g.put_u32(out, handle);
         Ok(SUCCESS)
     }
@@ -525,10 +506,9 @@ impl WorldHost {
         }
         let tex = le::u32(&d, 8);
         if tex != 0 {
-            self.textures.get(self.tag(), tex)?;
+            self.textures.get(tex)?;
         }
-        let tag = self.alloc_tag()?;
-        let handle = self.materials.insert(tag, GpuResource { desc: d })?;
+        let handle = self.materials.insert(GpuResource { desc: d })?;
         g.put_u32(out, handle);
         Ok(SUCCESS)
     }
@@ -536,11 +516,10 @@ impl WorldHost {
     /// `host_gpu_destroy`.
     pub fn op_gpu_destroy(&mut self, handle: i32) -> Status<i32> {
         let h = handle as u32;
-        let tag = self.tag();
         match decode(h).family {
-            FAMILY_MESH => self.meshes.remove(tag, h)?,
-            FAMILY_TEXTURE => self.textures.remove(tag, h)?,
-            FAMILY_MATERIAL => self.materials.remove(tag, h)?,
+            FAMILY_MESH => self.meshes.remove(h)?,
+            FAMILY_TEXTURE => self.textures.remove(h)?,
+            FAMILY_MATERIAL => self.materials.remove(h)?,
             _ => return Err(STALE_HANDLE),
         };
         Ok(SUCCESS)
@@ -599,11 +578,10 @@ impl WorldHost {
                 return Err(INVALID_ARGUMENT);
             }
         }
-        let tag = self.tag();
         for i in 0..items as usize {
             let at = item0 + i * RENDER_ITEM.size;
-            self.meshes.get(tag, le::u32(&b, at))?;
-            self.materials.get(tag, le::u32(&b, at + 4))?;
+            self.meshes.get(le::u32(&b, at))?;
+            self.materials.get(le::u32(&b, at + 4))?;
         }
         Ok(RecordedPacket {
             frame_id: le::u64(&b, 16),
@@ -628,16 +606,12 @@ impl WorldHost {
         }
         let hash: [u8; 32] = g.bytes[hr].try_into().unwrap();
         self.requests.check_budget()?;
-        let tag = self.alloc_tag()?;
         let deadline_us = self.now_us().saturating_add(self.config.asset_timeout_us);
-        let h = self.requests.insert(
-            tag,
-            AssetRequest {
-                hash,
-                deadline_us,
-                state: AssetState::Requested,
-            },
-        )?;
+        let h = self.requests.insert(AssetRequest {
+            hash,
+            deadline_us,
+            state: AssetState::Requested,
+        })?;
         g.put_u32(out.start, h);
         Ok(SUCCESS)
     }
@@ -657,18 +631,18 @@ impl WorldHost {
         disjoint(&buf, &res)?;
         let cancel_flag = limits::CANCEL_FLAG;
         let hdr = g.check_out(&res, RESULT_RECORD.size, cancel_flag)?;
-        let (tag, h) = (self.tag(), handle as u32);
-        self.requests.get(tag, h)?;
+        let h = handle as u32;
+        self.requests.get(h)?;
 
         if hdr.flags & cancel_flag != 0 {
-            self.requests.remove(tag, h)?;
+            self.requests.remove(h)?;
             g.write_result(&res, SUCCESS, 0, 0, lifecycle::CONSUMED);
             return Ok(SUCCESS);
         }
 
         let now = self.now_us();
         let latency = self.config.asset_latency_polls;
-        let req = self.requests.get_mut(tag, h)?;
+        let req = self.requests.get_mut(h)?;
         let polls = match req.state {
             AssetState::Requested => 1,
             AssetState::Pending { polls } => polls + 1,
@@ -712,12 +686,12 @@ impl WorldHost {
                     return Ok(BUFFER_TOO_SMALL);
                 }
                 g.bytes[buf.start..buf.start + bytes.len()].copy_from_slice(&bytes);
-                self.requests.remove(tag, h)?;
+                self.requests.remove(h)?;
                 g.write_result(&res, SUCCESS, n, n, lifecycle::CONSUMED);
                 Ok(SUCCESS)
             }
             AssetState::Failed(code) => {
-                self.requests.remove(tag, h)?;
+                self.requests.remove(h)?;
                 g.write_result(&res, code, 0, 0, lifecycle::CONSUMED);
                 Ok(code)
             }

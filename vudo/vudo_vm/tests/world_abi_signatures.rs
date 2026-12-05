@@ -22,14 +22,15 @@ use vudo_vm::world::{limits, records, CapState, Decision, Family, WorldConfig, M
 use wasmtime::{Linker, Module, Store};
 use world_common::*;
 
-/// SHA-256 of univrs-dol `worlds/abi/vudo-world-v1.toml` at the commit
-/// recorded in `abi/README.md`.
+/// SHA-256 of univrs-dol `worlds/abi/vudo-world-v1.toml` at commit
+/// `4309d71` (branch `feat/world-abi-v1-revisions`, recorded in
+/// `abi/README.md`).
 const DOL_ABI_TOML_SHA256: &str =
-    "ce302f0de8bb9860d3d526805685cb5d081ed8b6d7825939bbf3e1b7a44a3036";
+    "d6cc2e6c218f7254151baa0581aa1d8bc6ad4bfc7ffad9ba63024f2109601d60";
 /// SHA-256 of univrs-dol `worlds/conformance/abi/fixtures.json` at the same
 /// commit.
 const DOL_FIXTURES_SHA256: &str =
-    "b7c7463a91dfda459c1a6577ddbba3592e5c85df1dcb8cfb32de973b6007b79f";
+    "6c92ca6c40fb4db5765497f55d5a4b2b47a5ebda4de93e820e157605f4ac5fb8";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -210,24 +211,14 @@ fn world_v1_constants_match_abi_toml() {
     // Handle layout.
     assert_eq!(
         abi.handles.fields,
-        [
-            "index:u16@0",
-            "generation:u6@16",
-            "instance:u6@22",
-            "family:u4@28"
-        ]
+        ["index:u16@0", "generation:u10@16", "family:u6@26"]
     );
     assert_eq!((abi.handles.width, abi.handles.null), (32, 0));
     assert_eq!(handles::GENERATION_SHIFT, 16);
-    assert_eq!(handles::INSTANCE_SHIFT, 22);
-    assert_eq!(handles::FAMILY_SHIFT, 28);
+    assert_eq!(handles::FAMILY_SHIFT, 26);
     assert_eq!(
         abi.handles.max_generation,
         u32::from(handles::MAX_GENERATION)
-    );
-    assert_eq!(
-        abi.handles.max_instance_tags,
-        u32::from(handles::MAX_INSTANCE_TAG)
     );
     assert_eq!(abi.handles.max_index, handles::MAX_INDEX);
     let fams: Vec<(u32, &str, &str)> = abi
