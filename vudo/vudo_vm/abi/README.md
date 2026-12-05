@@ -4,10 +4,10 @@ These two files are byte-for-byte copies from univrs-dol. Do not edit them here.
 
 | file | univrs-dol source | SHA-256 |
 |------|-------------------|---------|
-| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `ce302f0de8bb9860d3d526805685cb5d081ed8b6d7825939bbf3e1b7a44a3036` |
-| `fixtures.json` | `worlds/conformance/abi/fixtures.json` | `b7c7463a91dfda459c1a6577ddbba3592e5c85df1dcb8cfb32de973b6007b79f` |
+| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `78f292c085346dcb7a33009313029f3a38723a7da45a08fd4b31f75009dc8dca` |
+| `fixtures.json` | `worlds/conformance/abi/fixtures.json` | `6c92ca6c40fb4db5765497f55d5a4b2b47a5ebda4de93e820e157605f4ac5fb8` |
 
-They were copied from univrs-dol branch `feat/world-kernel-v1` at commit `5a12393a90fa8a7d41a76e793be2d13d2292abbb`. Both files were last changed there in `e58eef7`, the RFC 0.2.2 P3a native reference host.
+They were copied from univrs-dol branch `feat/world-abi-v1-revisions` at commit `8f01c7ecc54150ac480c7de007e0c9bd5ae11059`, the ABI review revision: handle layout `index:u16 | generation:u10 | family:u6` with host-wide owner-tracked slot tables, `-11 SIGNATURE_INVALID`, `host_frame_reset` excluded for good, and 83 fixtures.
 
 ## What uses them
 
@@ -38,14 +38,9 @@ They were copied from univrs-dol branch `feat/world-kernel-v1` at commit `5a1239
 
 ## Divergences from the native reference host
 
-All 79 shared fixtures pass. The differences below cannot be observed through the fixtures:
+All 83 shared fixtures pass. The differences below cannot be observed through the fixtures:
 
-1. **Instance tags are acquired lazily.**
-   - The native host takes a tag (1–63) when `HostState` is created, and fails instantiation when 63 instances are live.
-   - The VM takes a tag on the first handle allocation (`host_gpu_create_*` or `host_asset_request`). If none is free, that call returns `RESOURCE_LIMIT` (validation step 14).
-   - This keeps legacy-only Spirits, which never use world handles, from counting against the 63-tag limit.
-   - Handle encoding and cross-instance rejection are unchanged.
-2. **Policy comes from the existing `CapabilitySet`.** There is no separate world policy object. Each deniable family maps to one `CapabilityType` (`WorldTime`, `WorldInput`, `WorldRender`, `WorldPhysics`, `WorldAsset`, `WorldStorage`, `WorldIdentity`, `WorldNetwork`), appended to the enum so existing grant signatures are unchanged. The decision is derived as follows:
+1. **Policy comes from the existing `CapabilitySet`.** There is no separate world policy object. Each deniable family maps to one `CapabilityType` (`WorldTime`, `WorldInput`, `WorldRender`, `WorldPhysics`, `WorldAsset`, `WorldStorage`, `WorldIdentity`, `WorldNetwork`), appended to the enum so existing grant signatures are unchanged. The decision is derived as follows:
 
    | grants | decision |
    |--------|----------|
@@ -56,7 +51,7 @@ All 79 shared fixtures pass. The differences below cannot be observed through th
    - `world.core.v1` needs no grant.
    - Legacy capabilities do not imply world families. For example, `SensorTime` does not grant `world.time.v1`.
    - `CapabilitySet::clean_expired` also drops revoked grants. That turns a family's query state from DENIED (4) into IMPLEMENTED (2). Calls return `CAPABILITY_DENIED` either way.
-3. **The TOML is checked by tests, not at link time.** The native `new_linker` checks against the TOML at runtime. The VM's `create_linker` stays infallible and does not embed the TOML. The same check runs in `tests/world_abi_signatures.rs`.
+2. **The TOML is checked by tests, not at link time.** The native `new_linker` checks against the TOML at runtime. The VM's `create_linker` stays infallible and does not embed the TOML. The same check runs in `tests/world_abi_signatures.rs`.
 
 The function-by-function behaviour is the same as in the native host README:
 

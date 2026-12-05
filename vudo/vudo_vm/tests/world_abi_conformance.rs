@@ -251,8 +251,10 @@ fn a06_denial_distinguishable_from_unavailability() {
 fn a07_stale_handles_rejected() {
     run_item(7);
 
-    // Handles from another VM instance (§10.8): same family, same slot,
-    // same generation, different instance tag.
+    // Handles from another VM instance (§10.8). The slot tables are shared
+    // host-wide and each slot records its owner, so B presenting A's live
+    // handle (index, generation and family all match a live slot) is
+    // rejected exactly.
     let (engine, linker) = engine_and_linker();
     let wat = guest_wat(true, "");
     let mk = || {
@@ -267,24 +269,18 @@ fn a07_stale_handles_rejected() {
         )
     };
     let (mut a, mut b) = (mk(), mk());
-    // VM: tags are acquired on the first handle allocation, not at
-    // instantiation (see abi/README.md, divergences).
-    assert_eq!(a.world().instance_tag(), None);
+    assert_ne!(a.world().instance_id(), b.world().instance_id());
     let ha = create_triangle(&mut a, 4096);
     let hb = create_triangle(&mut b, 4096);
-    assert!(a.world().instance_tag().is_some());
-    assert_ne!(a.world().instance_tag(), b.world().instance_tag());
     let (pa, pb) = (decode(ha), decode(hb));
-    assert_eq!(
-        (pa.family, pa.index, pa.generation),
-        (pb.family, pb.index, pb.generation)
-    );
-    assert_ne!(ha, hb);
+    assert_eq!(pa.family, pb.family);
+    assert_ne!(pa.index, pb.index, "one index space per family per host");
     assert_eq!(
         b.call("host_gpu_destroy", &[ha as i32]),
         i64::from(STALE_HANDLE)
     );
     assert_eq!(b.world().live_gpu_resources(), (1, 0, 0));
+    assert_eq!(a.world().live_gpu_resources(), (1, 0, 0));
     // A packet in B naming A's mesh is rejected too.
     let mb = create_material(&mut b, 4100);
     b.header(8192, 1, 0, 232);
@@ -295,6 +291,21 @@ fn a07_stale_handles_rejected() {
         b.call("host_gpu_submit", &[8192, 232]),
         i64::from(STALE_HANDLE)
     );
+    // So is a material in B naming A's texture.
+    a.header(1024, 1, 0, 28);
+    for (i, v) in [1u32, 1, 1, 0, u32::MAX].iter().enumerate() {
+        a.write(1032 + 4 * i, &v.to_le_bytes());
+    }
+    assert_eq!(a.call("host_gpu_create_texture", &[1024, 28, 4104]), 0);
+    let ta = a.u32(4104);
+    b.write(1536, &[0; 24]);
+    b.header(1536, 1, 0, 24);
+    b.write(1544, &ta.to_le_bytes());
+    assert_eq!(
+        b.call("host_gpu_create_material", &[1536, 24, 4108]),
+        i64::from(STALE_HANDLE)
+    );
+    assert_eq!(a.call("host_gpu_destroy", &[ta as i32]), 0);
     // Asset request handles too.
     a.write(1024, &unhex(HELLO_SHA256));
     assert_eq!(a.call("host_asset_request", &[1024, 32, 4200]), 0);
@@ -308,14 +319,57 @@ fn a07_stale_handles_rejected() {
     assert_eq!(b.call("host_gpu_destroy", &[hb as i32]), 0);
     assert_eq!(a.call("host_gpu_destroy", &[ha as i32]), 0);
 
-    // Forged generation: flip the generation bits of a live handle.
+    // Forged generation: flip each generation bit of a live handle,
+    // including bits 22..25, which held the instance tag before.
     let h = create_triangle(&mut a, 4096);
-    let forged = h ^ (1 << handles::GENERATION_SHIFT);
-    assert_eq!(
-        a.call("host_gpu_destroy", &[forged as i32]),
-        i64::from(STALE_HANDLE)
-    );
+    for bit in 0..10 {
+        let forged = h ^ (1 << (handles::GENERATION_SHIFT + bit));
+        assert_eq!(
+            a.call("host_gpu_destroy", &[forged as i32]),
+            i64::from(STALE_HANDLE),
+            "generation bit {bit}"
+        );
+    }
     assert_eq!(a.call("host_gpu_destroy", &[h as i32]), 0);
+
+    // A stale handle never aliases a live one, however often slots are
+    // reused (past the 1023-generation retirement point).
+    let mut seen = std::collections::HashSet::new();
+    let mut old = Vec::new();
+    for _ in 0..2100 {
+        let h = create_triangle(&mut a, 4096);
+        assert!(seen.insert(h), "handle {h:#x} issued twice");
+        assert_eq!(a.call("host_gpu_destroy", &[h as i32]), 0);
+        old.push(h);
+    }
+    let live = create_triangle(&mut a, 4096);
+    assert!(seen.insert(live));
+    for h in old {
+        assert_eq!(
+            a.call("host_gpu_destroy", &[h as i32]),
+            i64::from(STALE_HANDLE),
+            "{h:#x} aliases"
+        );
+    }
+    assert_eq!(a.world().live_gpu_resources(), (1, 0, 0));
+    assert_eq!(a.call("host_gpu_destroy", &[live as i32]), 0);
+
+    // Instances no longer consume handle bits: far more than the old 63
+    // instances can be live at once, each with a live handle.
+    let many: Vec<(Run, u32)> = (0..100)
+        .map(|_| {
+            let mut r = mk();
+            let h = create_triangle(&mut r, 4096);
+            (r, h)
+        })
+        .collect();
+    for (r, h) in &many {
+        assert_eq!(r.world().live_gpu_resources(), (1, 0, 0));
+        assert_eq!(
+            b.call("host_gpu_destroy", &[*h as i32]),
+            i64::from(STALE_HANDLE)
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -516,8 +570,8 @@ fn a10_host_copies_render_packet() {
 }
 
 // ---------------------------------------------------------------------------
-// VM-specific: capability states come from the existing CapabilitySet, the
-// instance tag is lazy, and the imports are reachable through a Sandbox.
+// VM-specific: capability states come from the existing CapabilitySet and
+// the imports are reachable through a Sandbox.
 // ---------------------------------------------------------------------------
 
 fn query_state(run: &mut Run, name: &str) -> (i64, u32) {
@@ -623,31 +677,6 @@ fn vm_capability_states_follow_capability_set() {
         run.call("host_physics_raycast", &[1024, 64, 2048, 32]),
         i64::from(RESOURCE_UNAVAILABLE)
     );
-}
-
-/// Instances that never allocate a world handle never take one of the 63
-/// per-process instance tags, so legacy-only Spirits are not limited by it.
-#[test]
-fn vm_instance_tag_is_acquired_lazily() {
-    let (engine, linker) = engine_and_linker();
-    let wat = guest_wat(true, "");
-    let runs: Vec<Run> = (0..100)
-        .map(|_| {
-            let (config, clock) = fixture_config();
-            let mut r = Run::with(
-                &engine,
-                &linker,
-                &wat,
-                policy(Decision::Granted),
-                config,
-                clock,
-            );
-            r.header(2048, 1, 0, 24);
-            assert_eq!(r.call("host_surface_info", &[2048, 24]), 0);
-            r
-        })
-        .collect();
-    assert!(runs.iter().all(|r| r.world().instance_tag().is_none()));
 }
 
 /// The world imports are reachable through the real `Sandbox`, gated by

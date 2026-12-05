@@ -107,7 +107,6 @@ pub struct HandleSpec {
     pub fields: Vec<String>,
     pub null: u32,
     pub max_generation: u32,
-    pub max_instance_tags: u32,
     pub max_index: u32,
 }
 
@@ -676,6 +675,9 @@ pub fn setup_case(case: &Value) -> Run {
     let (mut config, clock) = fixture_config();
     if let Some(n) = setup["asset_latency_polls"].as_u64() {
         config.asset_latency_polls = n as u32;
+    }
+    if let Some(n) = setup["input_queue_cap"].as_u64() {
+        config.input_queue_cap = n as usize;
     }
     let mut caps = policy(
         setup["policy_default"]
