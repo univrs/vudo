@@ -1,0 +1,12 @@
+{
+  "id": "abi-conformance",
+  "title": "vudo_world_v1 ABI conformance",
+  "summary": "The browser vudo_world_v1 host passes every shared ABI fixture and the ported native-only checks (browser half of §21.4 item 9).",
+  "spirit": null,
+  "phase": "P3",
+  "rfc": ["§21.4", "§10", "§11", "§14.2"],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 20,
+  "tags": ["abi", "conformance", "host"]
+}

@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+// Browser smoke test for every demo (CI job `demos`).
+//
+//   node demos/smoke.mjs [--out DIR] [--headed] [page ...]   (page: catalog or a demo id)
+//
+// Serves demos/ over HTTP, then loads the catalog page and each demo's
+// `entry` (from demo.json) in headless Chromium with WebGL2 on SwiftShader.
+// Demo pages get `?backend=webgl2` (pages that pick a GPU backend must honour
+// it; others ignore it). Each page is checked in the dark theme and again
+// after clicking `.theme-toggle` (light). A page fails on:
+//   - any console error or uncaught page error,
+//   - any failed request or HTTP status >= 400, except Google Fonts and
+//     shine.univrs.io (allowed to be offline),
+//   - any `.badge.bad`, any badge still in a transient state ("running",
+//     "loading", ...) after the settle timeout, or no `.badge.ok` at all.
+// Screenshots go to DIR (default demos/.smoke/), uploaded as a CI artifact.
+//
+// Playwright: `playwright` or `playwright-core` from demos/node_modules
+// (`npm --prefix demos ci`), else $PLAYWRIGHT_DIR, else the shared install
+// at ~/repos/tools/playwright (local machines only).
+
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { extname, join, normalize, sep } from 'node:path';
+import { DEMOS_DIR, demoDirs, loadDemo } from './build-catalog.mjs';
+
+const args = process.argv.slice(2);
+const outDir = args.includes('--out') ? args[args.indexOf('--out') + 1] : join(DEMOS_DIR, '.smoke');
+const headed = args.includes('--headed');
+const only = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
+const SETTLE_MS = 30_000;
+const ALLOWED_OFFLINE = /^https?:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|shine\.univrs\.io)\//;
+const TRANSIENT = /^(running|loading|checking|pending|not loaded|no run|starting|-)$/i;
+
+/** @returns {Promise<any>} the playwright `chromium` browser type */
+async function loadChromium() {
+  const candidates = [join(DEMOS_DIR, 'package.json')];
+  if (process.env.PLAYWRIGHT_DIR) candidates.push(join(process.env.PLAYWRIGHT_DIR, 'package.json'));
+  candidates.push(join(homedir(), 'repos/tools/playwright/package.json'));
+  for (const base of candidates) {
+    if (!existsSync(base)) continue;
+    const req = createRequire(base);
+    for (const name of ['playwright', 'playwright-core']) {
+      try {
+        const m = req(name);
+        console.log(`playwright: ${name} via ${base}`);
+        return m.chromium;
+      } catch { /* next */ }
+    }
+  }
+  throw new Error('playwright not found: run `npm --prefix demos ci` (or set PLAYWRIGHT_DIR)');
+}
+
+const MIME = /** @type {Record<string,string>} */ ({
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.webp': 'image/webp', '.toml': 'text/plain; charset=utf-8', '.hex': 'text/plain', '.wat': 'text/plain',
+});
+
+/** Static server rooted at demos/. @returns {Promise<{url:string, close:() => void}>} */
+function serve() {
+  const server = createServer((req, res) => {
+    let p = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    let file = normalize(join(DEMOS_DIR, p));
+    if (file !== DEMOS_DIR && !file.startsWith(DEMOS_DIR + sep)) { res.writeHead(403).end(); return; }
+    if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
+    if (!existsSync(file)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(readFileSync(file));
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => {
+    const a = /** @type {import('node:net').AddressInfo} */ (server.address());
+    ok({ url: `http://127.0.0.1:${a.port}/`, close: () => server.close() });
+  }));
+}
+
+const chromium = await loadChromium();
+mkdirSync(outDir, { recursive: true });
+const srv = await serve();
+const browser = await chromium.launch({
+  headless: !headed,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+
+/** @type {{name:string, url:string}[]} */
+const pages = [{ name: 'catalog', url: srv.url }];
+for (const dir of demoDirs()) {
+  const { meta, errors } = loadDemo(dir);
+  if (!meta || errors.length) { pages.push({ name: dir, url: '' }); continue; }
+  pages.push({ name: dir, url: `${srv.url}${dir}/${meta.entry}?backend=webgl2` });
+}
+
+/** @type {{name:string, ok:boolean, badges:string, problems:string[]}[]} */
+const results = [];
+for (const pg of pages.filter((p) => !only.length || only.includes(p.name))) {
+  /** @type {string[]} */
+  const problems = [];
+  if (!pg.url) {
+    results.push({ name: pg.name, ok: false, badges: '-', problems: ['invalid or missing demo.json (see build-catalog --check)'] });
+    continue;
+  }
+  const pageT0 = Date.now();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  // The animated SVG grain (soul.css, pure CSS, no JS) is an feTurbulence
+  // layer at 200% of the viewport. Under SwiftShader its first raster blocks
+  // the page for 20-40 s, so the smoke test hides it. Nothing else changes.
+  await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    const s = document.createElement('style');
+    s.textContent = '.grain-overlay{display:none!important}';
+    document.head.append(s);
+  }));
+  const page = await ctx.newPage();
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    if (ALLOWED_OFFLINE.test(m.location()?.url ?? '')) return;
+    problems.push(`console error: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+  page.on('requestfailed', (r) => {
+    if (!ALLOWED_OFFLINE.test(r.url())) problems.push(`request failed: ${r.url()} (${r.failure()?.errorText})`);
+  });
+  page.on('response', (r) => {
+    if (r.status() >= 400 && !ALLOWED_OFFLINE.test(r.url())) problems.push(`HTTP ${r.status()}: ${r.url()}`);
+  });
+
+  /** @returns {Promise<{cls:string, text:string, id:string}[]>} */
+  const badges = () => page.$$eval('.badge', (els) => els.map((e) => ({
+    cls: [...e.classList].filter((c) => c !== 'badge').join(' '),
+    text: (e.textContent ?? '').trim(),
+    id: e.id || e.closest('h2')?.textContent?.trim().split(/\s+/)[0] || '',
+  })));
+  const settled = async () => {
+    const t0 = Date.now();
+    let last = '';
+    let stableSince = Date.now();
+    for (;;) {
+      const b = await badges();
+      const key = JSON.stringify(b);
+      if (key !== last) { last = key; stableSince = Date.now(); }
+      const busy = b.some((x) => TRANSIENT.test(x.text) && !x.cls.includes('ok') && !x.cls.includes('bad'));
+      if (!busy && Date.now() - stableSince > 1500) return b;
+      if (Date.now() - t0 > SETTLE_MS) return b;
+      await page.waitForTimeout(250);
+    }
+  };
+  /** @param {string} theme */
+  const judge = async (theme) => {
+    const b = await settled();
+    for (const x of b) {
+      if (x.cls.includes('bad')) problems.push(`[${theme}] badge ${x.id || '?'} is bad: "${x.text}"`);
+      else if (TRANSIENT.test(x.text) && !x.cls.includes('ok')) problems.push(`[${theme}] badge ${x.id || '?'} never settled: "${x.text}"`);
+    }
+    if (!b.some((x) => x.cls.includes('ok'))) problems.push(`[${theme}] no badge reads ok/pass`);
+    // animations: 'disabled' stops the SVG grain animation; on SwiftShader a
+    // full-page shot with it running can take over 30 s.
+    await page.screenshot({ path: join(outDir, `${pg.name}-${theme}.png`), fullPage: true, animations: 'disabled', timeout: 60_000 });
+    return b;
+  };
+
+  try {
+    const resp = await page.goto(pg.url, { waitUntil: 'load', timeout: 30_000 });
+    if (!resp || !resp.ok()) problems.push(`entry returned ${resp?.status()}`);
+    const b = await judge('dark');
+    if (await page.$('.theme-toggle')) {
+      await page.click('.theme-toggle');
+      await page.waitForTimeout(400);
+      const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? '');
+      if (theme !== 'light') problems.push(`theme toggle did not switch to light (data-theme="${theme}")`);
+      await judge('light');
+    }
+    console.log(`${pg.name}: ${((Date.now() - pageT0) / 1000).toFixed(1)} s`);
+    results.push({ name: pg.name, ok: problems.length === 0, badges: b.map((x) => `${x.cls}:${x.text}`).join(', '), problems });
+  } catch (e) {
+    problems.push(`exception: ${/** @type {Error} */ (e).message.split('\n')[0]}`);
+    results.push({ name: pg.name, ok: false, badges: '-', problems });
+  }
+  await ctx.close();
+}
+
+await browser.close();
+srv.close();
+
+const w = Math.max(...results.map((r) => r.name.length));
+console.log(`\n${'page'.padEnd(w)}  result  badges`);
+for (const r of results) {
+  console.log(`${r.name.padEnd(w)}  ${r.ok ? 'PASS  ' : 'FAIL  '}  ${r.badges}`);
+  for (const p of [...new Set(r.problems)]) console.log(`${''.padEnd(w)}    - ${p}`);
+}
+const bad = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - bad}/${results.length} pages pass; screenshots in ${outDir}`);
+if (bad) process.exit(1);

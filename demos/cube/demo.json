@@ -1,0 +1,12 @@
+{
+  "id": "cube",
+  "title": "Cube Spirit",
+  "summary": "The DOL cube Spirit ticks at 60 Hz and renders through WebGPU or WebGL2 behind host_gpu_*; denied rendering and headless replay reach the same state hash and the univrs-dol golden.",
+  "spirit": "cube",
+  "phase": "P4",
+  "rfc": ["§3.5", "§11.2", "§12.1", "§14"],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 30,
+  "tags": ["presentation", "webgpu", "webgl2", "replay", "input"]
+}
