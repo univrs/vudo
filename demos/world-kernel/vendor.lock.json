@@ -1,7 +1,7 @@
 {
   "source_repo": "univrs-dol",
   "source_branch": "feat/world-kernel-v1",
-  "source_commit": "abc33137a14891348c1c5883e2f5cd2b7b57dce5",
+  "source_commit": "5a12393a90fa8a7d41a76e793be2d13d2292abbb",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "files": [
     {
