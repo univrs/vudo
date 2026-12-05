@@ -584,9 +584,9 @@ dependencies = [
 
 [[package]]
 name = "dol"
-version = "0.8.2"
+version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4e56e1f5ae512d4f3c38288d64d660f5824298090e923a0094325136541d5dd"
+checksum = "fac1665ca46e9eb66ac824262f30f458f16e5ce94418ad61afc654c524da1371"
 dependencies = [
  "logos",
  "thiserror 1.0.69",
