@@ -5,7 +5,7 @@
   "guests": {
     "orrery": {
       "path": "vendor/orrery.wasm",
-      "sha256": "7d11088b6238abba483c269dc4b3d184f750ef4ef6cd5ef6f73128add19c5a1f",
+      "sha256": "c2b3bf0ef9848ad76caf9394448132f9235cb14146919a43012c7090a9dfaf89",
       "stand_in": false,
       "frames": 700,
       "ticks": 739,
@@ -54,7 +54,7 @@
     {
       "name": "drift vendor/orrery.wasm",
       "ok": true,
-      "detail": "sha256 7d11088b6238abba483c269dc4b3d184f750ef4ef6cd5ef6f73128add19c5a1f"
+      "detail": "sha256 c2b3bf0ef9848ad76caf9394448132f9235cb14146919a43012c7090a9dfaf89"
     },
     {
       "name": "drift univrs-dol:worlds/spirits/orrery/orrery.wasm",
@@ -184,7 +184,7 @@
     {
       "name": "[orrery] renderer: 1025 items -> one instanced draw per (mesh, material)",
       "ok": true,
-      "detail": "6 batches + 1 sky draw, CPU batching 0.45 ms/frame"
+      "detail": "6 batches + 1 sky draw, CPU batching 0.37 ms/frame"
     },
     {
       "name": "[orrery] renderer: point light inside a body -> self-lit; one highlight",
@@ -254,12 +254,12 @@
     {
       "name": "[orrery] host-results replay headless == live hash",
       "ok": true,
-      "detail": "739 ticks, 144 events, 2542.4 ms"
+      "detail": "739 ticks, 144 events, 2399.6 ms"
     },
     {
       "name": "[orrery] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2223.6 ms"
+      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2102.1 ms"
     },
     {
       "name": "[orrery] snapshot + restore in place + continue == uninterrupted",
@@ -284,7 +284,7 @@
     {
       "name": "[orrery] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 246 ticks replayed in 780.8 ms"
+      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 246 ticks replayed in 730.6 ms"
     },
     {
       "name": "[orrery] time travel: scrubbing forward continues the replay",
@@ -424,12 +424,12 @@
     {
       "name": "[dev] host-results replay headless == live hash",
       "ok": true,
-      "detail": "622 ticks, 94 events, 212.1 ms"
+      "detail": "622 ticks, 94 events, 198.2 ms"
     },
     {
       "name": "[dev] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 3.1 ms"
+      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 2.6 ms"
     },
     {
       "name": "[dev] snapshot + restore in place + continue == uninterrupted",
@@ -467,5 +467,5 @@
       "detail": "record for tick 123 (kind 2) altered; reached 5ca1439a26a0e7a6 vs recorded 57ae26e22a4d3612 at 126"
     }
   ],
-  "timestamp": "2026-12-05T22:15:08Z"
+  "timestamp": "2026-12-05T23:42:08Z"
 }
