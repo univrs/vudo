@@ -23,12 +23,12 @@ use wasmtime::{Linker, Module, Store};
 use world_common::*;
 
 /// SHA-256 of univrs-dol `worlds/abi/vudo-world-v1.toml` at commit
-/// `4309d71` (branch `feat/world-abi-v1-revisions`, recorded in
+/// `8545342` (branch `feat/p4-presentation`, P4 notes only; recorded in
 /// `abi/README.md`).
 const DOL_ABI_TOML_SHA256: &str =
-    "78f292c085346dcb7a33009313029f3a38723a7da45a08fd4b31f75009dc8dca";
-/// SHA-256 of univrs-dol `worlds/conformance/abi/fixtures.json` at the same
-/// commit.
+    "33a1910442c11b334063d19b85f6f4a5248ce2ee9d844ef8102cf67bec021b98";
+/// SHA-256 of univrs-dol `worlds/conformance/abi/fixtures.json` (unchanged
+/// since `4309d71`, `feat/world-abi-v1-revisions`).
 const DOL_FIXTURES_SHA256: &str =
     "6c92ca6c40fb4db5765497f55d5a4b2b47a5ebda4de93e820e157605f4ac5fb8";
 
