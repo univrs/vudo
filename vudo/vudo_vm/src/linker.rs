@@ -14,6 +14,10 @@
 //!   host_network_recv
 //! - Credit: host_credit_balance, host_credit_transfer, host_credit_reserve, host_credit_release
 //!
+//! The 16 `vudo_world_v1` imports (RFC 0.2.2 §10.6) are registered beside
+//! them by [`crate::world::linker::add_to_linker`]; their state is
+//! [`HostState::world`]. The legacy `vudo` imports above are unchanged.
+//!
 //! ## Memory Layout
 //! Functions that operate on memory use the following conventions:
 //! - Pointers are i32 offsets into WASM linear memory
@@ -59,6 +63,7 @@ use crate::host::{
     host_storage_delete, host_storage_read, host_storage_write, host_time_now, CreditBackend,
     NetworkBackend, StorageBackend,
 };
+use crate::world::{WorldConfig, WorldHost};
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ERROR CODES
@@ -159,6 +164,12 @@ pub struct HostState {
     /// Store resource limits (linear memory). Installed as the store's
     /// `ResourceLimiter`; growth past the limit makes `memory.grow` return -1.
     limits: StoreLimits,
+
+    /// `vudo_world_v1` per-instance state (handles, clock, input queue,
+    /// asset and world stores). Its capability gate reads `capabilities`.
+    /// Replace it with `WorldHost::new(config)` to configure the surface,
+    /// clock, budgets or unavailable families.
+    pub world: WorldHost,
 }
 
 impl HostState {
@@ -190,6 +201,7 @@ impl HostState {
             account,
             memory: None,
             limits: StoreLimits::default(),
+            world: WorldHost::new(WorldConfig::default()),
         }
     }
 
@@ -886,6 +898,13 @@ pub fn create_linker(engine: &Engine) -> Linker<HostState> {
             },
         )
         .expect("Failed to register host_credit_available");
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // vudo_world_v1 (RFC 0.2.2 §10.6)
+    // ═══════════════════════════════════════════════════════════════════════
+
+    crate::world::linker::add_to_linker(&mut linker)
+        .expect("Failed to register vudo_world_v1 functions");
 
     linker
 }

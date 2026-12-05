@@ -29,6 +29,7 @@ pub mod host;
 pub mod limits;
 pub mod linker;
 pub mod sandbox;
+pub mod world;
 
 pub use error::SandboxError;
 pub use limits::ResourceLimits;
