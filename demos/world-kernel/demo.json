@@ -1,0 +1,12 @@
+{
+  "id": "world-kernel",
+  "title": "World kernel on WASM",
+  "summary": "The Track A kernel compiled to wasm32-unknown-unknown ticks, snapshots and restores the Appendix A world in the browser and reproduces every native golden hash.",
+  "spirit": null,
+  "phase": "P1",
+  "rfc": ["§21.1", "§21.5", "Appendix A"],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 10,
+  "tags": ["kernel", "determinism", "snapshot", "golden"]
+}

@@ -159,3 +159,65 @@ These are browser platform differences. All of them are handled, and none change
 - **SHA-256 is computed at insert time** for raw or integrity-failure assets, not at poll time. The bytes are a host-owned copy, so the result is identical.
 - **The real clock is `performance.now()`** in microseconds, clamped to be non-decreasing. Fixtures use a manual clock.
 - **`world.physics`, `world.identity` and `world.storage` are REGISTERED**, the same as native. `host_crypto_verify` stays unimplemented until §10.5 gains a signature-invalid status.
+
+## CI and catalog
+
+Every demo is a permanent, blocking CI gate (job `demos · all runners + browser smoke` in `.github/workflows/ci.yml`). DOL, DOLOS and the VUDO VM may evolve, but they must stay backwards compatible with every demo here. When a demo breaks, fix it; do not delete or skip it.
+
+### `demo.json`
+
+Each `demos/<id>/` directory (any subdirectory not starting with `_` or `.`) must have a `demo.json` that validates against [`demo.schema.json`](demo.schema.json):
+
+```json
+{
+  "id": "cube",
+  "title": "Cube Spirit",
+  "summary": "One line: what the demo proves.",
+  "spirit": "cube",
+  "phase": "P4",
+  "rfc": ["§3.5", "§11.2"],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 30,
+  "tags": ["presentation"]
+}
+```
+
+- `id` equals the directory name. `spirit` is the DOL Spirit the demo runs, or `null` (kernel or conformance harness). `phase` is the RFC 0003 §23 roadmap phase. `rfc` lists RFC 0003 (v0.2.2) sections, as `§N.N` or `Appendix X`.
+- `entry` and `runner` are paths relative to the demo directory and must exist. `order` is the catalog sort key and must be unique; existing demos use steps of 10.
+- The runner's `last-run.json` must have `ok` (true only on success) and counts as `passed`/`total` (or `checks_passed`/`checks_total`, or a `checks` array of `{ ok }`).
+
+### Commands
+
+| Command | What it does |
+|---------|--------------|
+| `node demos/test-all.mjs` | Runs `build-catalog --check` against the committed files, then every demo's runner. Stamps `timestamp` into each fresh `last-run.json`, regenerates `catalog.json`, and prints a summary table. Exits non-zero on any failure, missing runner, or missing or invalid `demo.json`. |
+| `node demos/build-catalog.mjs [--check]` | Writes `demos/catalog.json` (what vudo.univrs.io publishes) from every `demo.json` plus its `last-run.json`, sorted by `order`. `--check` fails if the file is stale or any demo is invalid. The file is generated, so regenerate it rather than hand-merging a conflict. |
+| `node demos/smoke.mjs [page ...]` | Serves `demos/` and loads the catalog page and every demo's `entry` (with `?backend=webgl2`) in headless Chromium on SwiftShader, in the dark and the light theme. Fails on a console error, page error, failed request or HTTP error (Google Fonts and shine.univrs.io excepted), any `.badge.bad`, a badge stuck in `running`/`loading`/..., or a page with no `.badge.ok`. Screenshots go to `demos/.smoke/`. |
+| `node demos/revendor.mjs <demo> [dol-commit]` | Re-vendors a demo from univrs-dol (see below). |
+
+Playwright: `npm --prefix demos ci` installs it into `demos/node_modules` (CI then runs `npx playwright install --with-deps chromium`). Locally, `smoke.mjs` falls back to `$PLAYWRIGHT_DIR` and then the shared install at `~/repos/tools/playwright`.
+
+### Vendor drift policy
+
+CI checks out univrs/dol `main` (depth 1) next to this repo and runs `test-all.mjs` with `UNIVRS_DOL_DIR` pointing at it and `DEMOS_STRICT_DRIFT=1`. In strict mode every vendored file must match dol `main` itself: matching only at the lock's `source_commit` (the local `WARN` case) fails, and so does a missing checkout. A drift failure prints `VENDOR DRIFT` and means one of two things:
+
+1. **Upstream changed on purpose.** Re-vendor:
+   ```bash
+   UNIVRS_DOL_DIR=~/repos/univrs-dol node demos/revendor.mjs <demo> [dol-commit]   # default: HEAD of that checkout
+   git diff demos/<demo>              # review every changed vendored file
+   node demos/test-all.mjs            # regenerate derived files the runner flags (e.g. abi-conformance/build-guests.mjs)
+   ```
+   `revendor.mjs` reads each lock `source` with `git show <commit>:<path>` (never uncommitted edits), writes it to `vendored`, and updates `sha256`, `source_commit` and `source_branch` in `vendor.lock.json`.
+2. **Upstream broke compatibility.** Fix univrs-dol, or fix the demo, so that the demo passes against the new upstream.
+
+Never edit `vendor.lock.json` by hand, and never re-vendor just to turn CI green.
+
+### Adding a demo: CI checklist
+
+These steps come in addition to "How to add a demo (Spirit)" above:
+
+10. Add `demos/<id>/demo.json` (schema above) with an unused `order`.
+11. Run `node demos/test-all.mjs` until it passes. It regenerates `catalog.json` and the `last-run.json` timestamps.
+12. Run `node demos/smoke.mjs <id> catalog` and look at the screenshots in `demos/.smoke/`.
+13. Commit `demo.json`, `last-run.json` and the regenerated `catalog.json` together.

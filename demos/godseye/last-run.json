@@ -184,7 +184,7 @@
     {
       "name": "[orrery] renderer: 1025 items -> one instanced draw per (mesh, material)",
       "ok": true,
-      "detail": "6 batches + 1 sky draw, CPU batching 0.40 ms/frame"
+      "detail": "6 batches + 1 sky draw, CPU batching 0.45 ms/frame"
     },
     {
       "name": "[orrery] renderer: point light inside a body -> self-lit; one highlight",
@@ -254,12 +254,12 @@
     {
       "name": "[orrery] host-results replay headless == live hash",
       "ok": true,
-      "detail": "739 ticks, 144 events, 2464.2 ms"
+      "detail": "739 ticks, 144 events, 2542.4 ms"
     },
     {
       "name": "[orrery] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2201.1 ms"
+      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2223.6 ms"
     },
     {
       "name": "[orrery] snapshot + restore in place + continue == uninterrupted",
@@ -284,7 +284,7 @@
     {
       "name": "[orrery] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 246 ticks replayed in 782.6 ms"
+      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 246 ticks replayed in 780.8 ms"
     },
     {
       "name": "[orrery] time travel: scrubbing forward continues the replay",
@@ -364,7 +364,7 @@
     {
       "name": "[dev] renderer: 1010 items -> one instanced draw per (mesh, material)",
       "ok": true,
-      "detail": "9 batches + 1 sky draw, CPU batching 0.41 ms/frame"
+      "detail": "9 batches + 1 sky draw, CPU batching 0.40 ms/frame"
     },
     {
       "name": "[dev] renderer: point light inside a body -> self-lit; one highlight",
@@ -424,12 +424,12 @@
     {
       "name": "[dev] host-results replay headless == live hash",
       "ok": true,
-      "detail": "622 ticks, 94 events, 226.0 ms"
+      "detail": "622 ticks, 94 events, 212.1 ms"
     },
     {
       "name": "[dev] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 2.7 ms"
+      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 3.1 ms"
     },
     {
       "name": "[dev] snapshot + restore in place + continue == uninterrupted",
@@ -454,7 +454,7 @@
     {
       "name": "[dev] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 1.3 ms"
+      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 1.1 ms"
     },
     {
       "name": "[dev] time travel: scrubbing forward continues the replay",
@@ -466,5 +466,6 @@
       "ok": true,
       "detail": "record for tick 123 (kind 2) altered; reached 5ca1439a26a0e7a6 vs recorded 57ae26e22a4d3612 at 126"
     }
-  ]
+  ],
+  "timestamp": "2026-12-05T22:15:08Z"
 }

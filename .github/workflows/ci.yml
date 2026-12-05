@@ -46,3 +46,49 @@ jobs:
       # change can't silently drop them.
       - name: H0 toolchain-truth oracles
         run: cargo test -p vudo_cli --test e2e_spirit_lifecycle test_h0
+
+  demos:
+    name: demos · all runners + browser smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # univrs/dol main for the vendor drift check. Depth 1 on purpose: with
+      # DEMOS_STRICT_DRIFT=1 every vendored file must match main itself.
+      - uses: actions/checkout@v4
+        with:
+          repository: univrs/dol
+          ref: main
+          path: univrs-dol
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: demos/package-lock.json
+
+      - name: Install playwright
+        run: |
+          npm --prefix demos ci
+          cd demos && npx playwright install --with-deps chromium
+
+      - name: Demo runners + catalog check
+        env:
+          UNIVRS_DOL_DIR: ${{ github.workspace }}/univrs-dol
+          DEMOS_STRICT_DRIFT: '1'
+        run: node demos/test-all.mjs
+
+      - name: Browser smoke test
+        run: node demos/smoke.mjs --out smoke-screenshots
+
+      - name: Upload screenshots and catalog
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demos-smoke
+          path: |
+            smoke-screenshots/
+            demos/catalog.json
+            demos/*/last-run.json
+          if-no-files-found: warn
