@@ -1,0 +1,1 @@
+(module (import "vudo_world_v1" "host_physics_move_character" (func (param i32 i32 i32 i32) (result i32))))

@@ -1,0 +1,1 @@
+(module (import "vudo_world_v1" "host_capability_query" (func (param i32 i32 i32 i32 i32) (result i32))))

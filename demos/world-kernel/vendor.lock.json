@@ -1,0 +1,33 @@
+{
+  "source_repo": "univrs-dol",
+  "source_branch": "feat/world-kernel-v1",
+  "source_commit": "abc33137a14891348c1c5883e2f5cd2b7b57dce5",
+  "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
+  "files": [
+    {
+      "vendored": "vendor/world_hash/empty_world.hex",
+      "source": "worlds/conformance/world_hash/empty_world.hex",
+      "sha256": "c2fca37aa0399e442ecbcfe4517b64c2ad47431a84192341843c1ee4ac186b56"
+    },
+    {
+      "vendored": "vendor/world_hash/manifest_world_id.hex",
+      "source": "worlds/conformance/world_hash/manifest_world_id.hex",
+      "sha256": "3de964d07c879b16edb2117b1c4cde7c17279071d623897b67c62dcdb3efa1f9"
+    },
+    {
+      "vendored": "vendor/world_hash/small_world.hex",
+      "source": "worlds/conformance/world_hash/small_world.hex",
+      "sha256": "dbcc90be97ec09baa0d52ab1bd1c642a9e2500ef75b8301a2909c144b8f90134"
+    },
+    {
+      "vendored": "vendor/world_hash/ten_thousand_ticks.hex",
+      "source": "worlds/conformance/world_hash/ten_thousand_ticks.hex",
+      "sha256": "a8fdfadac694b10793254ec21615bddfc8211f327c1244e97373676b939255dd"
+    },
+    {
+      "vendored": "vendor/world_snapshot/small_world.hex",
+      "source": "worlds/conformance/world_snapshot/small_world.hex",
+      "sha256": "6fc15f54ba0171d44ba253944af7722f5243e73bab1e86efe3a364d6652dce15"
+    }
+  ]
+}

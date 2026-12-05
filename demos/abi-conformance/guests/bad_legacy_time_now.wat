@@ -1,0 +1,1 @@
+(module (import "vudo_world_v1" "host_time_now" (func (result i64))))
