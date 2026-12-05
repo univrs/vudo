@@ -598,26 +598,7 @@ impl Sandbox {
             )));
         }
 
-        // Get or create instance using the linker
-        if self.instance.is_none() {
-            let module = self
-                .module
-                .as_ref()
-                .ok_or_else(|| SandboxError::RuntimeError("Module not initialized".to_string()))?;
-
-            // Use linker to instantiate the module - this resolves host function imports
-            let instance = self
-                .linker
-                .instantiate(&mut self.store, module)
-                .map_err(|e| {
-                    self.state = SandboxState::Failed;
-                    SandboxError::RuntimeError(format!("Failed to instantiate module: {}", e))
-                })?;
-
-            self.instance = Some(instance);
-        }
-
-        let instance = self.instance.as_ref().unwrap();
+        let instance = self.instantiate()?;
 
         // Get the function
         let func = instance
@@ -705,6 +686,78 @@ impl Sandbox {
         self.metrics.update(&exec_result);
 
         Ok(exec_result)
+    }
+
+    /// Instantiates the module (resolving host imports) if that has not
+    /// happened yet, and returns the instance. [`Sandbox::invoke`] calls
+    /// this; a driver calls it to fail on link errors before the first
+    /// export call.
+    pub fn instantiate(&mut self) -> Result<Instance, SandboxError> {
+        if let Some(instance) = self.instance {
+            return Ok(instance);
+        }
+        let module = self
+            .module
+            .as_ref()
+            .ok_or_else(|| SandboxError::RuntimeError("Module not initialized".to_string()))?;
+
+        // Use linker to instantiate the module - this resolves host function imports
+        let instance = self
+            .linker
+            .instantiate(&mut self.store, module)
+            .map_err(|e| {
+                self.state = SandboxState::Failed;
+                SandboxError::RuntimeError(format!("Failed to instantiate module: {}", e))
+            })?;
+
+        self.instance = Some(instance);
+        Ok(instance)
+    }
+
+    /// The compiled module, after [`Sandbox::initialize`].
+    pub fn module(&self) -> Option<&Module> {
+        self.module.as_ref()
+    }
+
+    /// Copies `len` bytes of the guest's exported `memory` from `ptr`.
+    pub fn read_memory(&mut self, ptr: usize, len: usize) -> Result<Vec<u8>, SandboxError> {
+        let memory = self.exported_memory()?;
+        let data = memory.data(&self.store);
+        ptr.checked_add(len)
+            .and_then(|end| data.get(ptr..end))
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| {
+                SandboxError::RuntimeError(format!("guest memory range {ptr}+{len} out of bounds"))
+            })
+    }
+
+    /// Copies `bytes` into the guest's exported `memory` at `ptr`.
+    pub fn write_memory(&mut self, ptr: usize, bytes: &[u8]) -> Result<(), SandboxError> {
+        let memory = self.exported_memory()?;
+        memory.write(&mut self.store, ptr, bytes).map_err(|_| {
+            SandboxError::RuntimeError(format!(
+                "guest memory range {ptr}+{} out of bounds",
+                bytes.len()
+            ))
+        })
+    }
+
+    fn exported_memory(&mut self) -> Result<Memory, SandboxError> {
+        let instance = self.instantiate()?;
+        instance
+            .get_memory(&mut self.store, "memory")
+            .ok_or_else(|| SandboxError::RuntimeError("guest exports no memory".to_string()))
+    }
+
+    /// Sets the remaining fuel to exactly `fuel` (per-call metering).
+    pub fn set_fuel(&mut self, fuel: u64) -> Result<(), SandboxError> {
+        self.store
+            .set_fuel(fuel)
+            .map_err(|e| SandboxError::RuntimeError(format!("Failed to set fuel: {}", e)))?;
+        if self.state == SandboxState::Paused && fuel > 0 {
+            self.state = SandboxState::Ready;
+        }
+        Ok(())
     }
 
     /// Get the current state of the sandbox.
