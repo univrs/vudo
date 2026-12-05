@@ -294,12 +294,20 @@ fn to_capability_type(cap: &Capability) -> CapabilityType {
         Capability::ActuatorLog => CapabilityType::ActuatorLog,
         Capability::ActuatorNotify => CapabilityType::ActuatorNotify,
         Capability::ActuatorCredit => CapabilityType::ActuatorCredit,
+        Capability::WorldTime => CapabilityType::WorldTime,
+        Capability::WorldInput => CapabilityType::WorldInput,
+        Capability::WorldRender => CapabilityType::WorldRender,
+        Capability::WorldPhysics => CapabilityType::WorldPhysics,
+        Capability::WorldAsset => CapabilityType::WorldAsset,
+        Capability::WorldStorage => CapabilityType::WorldStorage,
+        Capability::WorldIdentity => CapabilityType::WorldIdentity,
+        Capability::WorldNetwork => CapabilityType::WorldNetwork,
     }
 }
 
 /// Map a `--capabilities` value to VM capabilities. Accepts the shorthands
 /// `net`/`network`, `fs`/`storage`, `log`, `time`, `random`, or any manifest
-/// capability name (e.g. `storage_read`).
+/// capability name (e.g. `storage_read`, `world_render`).
 fn parse_cli_capability(cap: &str) -> Result<Vec<CapabilityType>> {
     use CapabilityType::*;
     Ok(match cap {

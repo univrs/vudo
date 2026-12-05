@@ -12,6 +12,7 @@ use wasmtime::*;
 use crate::capability::CapabilitySet;
 use crate::host::{CreditBackend, NetworkBackend, StorageBackend};
 use crate::linker::{create_linker, HostState};
+use crate::world::WorldHost;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CONSTANTS
@@ -734,6 +735,20 @@ impl Sandbox {
             .any(|grant| grant.capability == cap_type && grant.is_valid())
     }
 
+    /// The `vudo_world_v1` host state ([`HostState::world`]): submitted
+    /// RenderPackets, pointer lock, live GPU resources, and so on.
+    pub fn world(&self) -> &WorldHost {
+        &self.store.data().world
+    }
+
+    /// Mutable `vudo_world_v1` host state, for a world driver to push input,
+    /// insert assets, or install a configured host
+    /// (`*sandbox.world_mut() = WorldHost::new(config)`) before
+    /// [`Sandbox::initialize`].
+    pub fn world_mut(&mut self) -> &mut WorldHost {
+        &mut self.store.data_mut().world
+    }
+
     /// Refuel the sandbox (add more fuel).
     pub fn refuel(&mut self, additional_fuel: u64) -> Result<(), SandboxError> {
         let current = self.store.get_fuel().unwrap_or(0);
@@ -779,6 +794,75 @@ impl Sandbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_world_accessor_configures_and_exposes_host_state() {
+        use crate::capability::{
+            CapabilityGrant as Grant, CapabilityScope as Scope, CapabilityType as Type,
+        };
+        use crate::host::{InMemoryCreditLedger, InMemoryStorage, MockNetworkBackend};
+        use crate::world::{Surface, WorldConfig, WorldHost};
+
+        // Reads SurfaceInfo.width_px (offset 8) after `host_surface_info`.
+        let wasm = wat::parse_str(
+            r#"
+            (module
+              (import "vudo_world_v1" "host_surface_info" (func $si (param i32 i32) (result i32)))
+              (memory (export "memory") 1)
+              (data (i32.const 0) "\01\00\00\00\18\00\00\00")
+              (func (export "main") (result i32)
+                (if (i32.ne (call $si (i32.const 0) (i32.const 24)) (i32.const 0))
+                  (then (return (i32.const -1))))
+                (i32.load (i32.const 8))))
+            "#,
+        )
+        .unwrap();
+
+        let owner = [3u8; 32];
+        let mut caps = CapabilitySet::new();
+        caps.add_grant(Grant::new(
+            1,
+            Type::WorldRender,
+            Scope::Global,
+            owner,
+            owner,
+            0,
+            None,
+            [0u8; 64],
+        ));
+        let mut sandbox = Sandbox::new(
+            &wasm,
+            owner,
+            ResourceLimits::default(),
+            Arc::new(InMemoryStorage::new()),
+            Arc::new(InMemoryCreditLedger::new()),
+            Arc::new(MockNetworkBackend::new()),
+            caps,
+        )
+        .unwrap();
+
+        let world = WorldHost::new(WorldConfig {
+            surface: Surface {
+                width_px: 321,
+                height_px: 123,
+                scale_milli: 1000,
+                refresh_mhz: 0,
+            },
+            ..WorldConfig::default()
+        });
+        let id = world.instance_id();
+        *sandbox.world_mut() = world;
+        assert_eq!(sandbox.world().instance_id(), id);
+
+        sandbox.initialize().unwrap();
+        let result = sandbox.invoke("main", &[]).unwrap();
+        assert!(result.success, "{:?}", result.error);
+        match result.return_value.as_deref() {
+            Some([Val::I32(w)]) => assert_eq!(*w, 321),
+            other => panic!("unexpected return {:?}", other),
+        }
+        assert!(sandbox.world().submitted_packets().is_empty());
+    }
 
     #[test]
     fn test_sandbox_state_transitions() {
