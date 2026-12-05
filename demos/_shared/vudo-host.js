@@ -15,7 +15,9 @@
 //   imports e.g. `host_gpu_destroy` as (i64) -> i32. `linkCheck` parses the
 //   guest's type and import sections and rejects any `vudo_world_v1` import
 //   whose name or signature differs from FUNCTIONS (the §20.1 linker check).
-// * There is no Drop: instance tags are released by `WorldHost.dispose()`.
+// * There is no Drop: `WorldHost.dispose()` frees the slots the instance
+//   still owns in the realm-wide handle tables. A host that is never
+//   disposed keeps its slots until the realm ends.
 // * SHA-256 is computed by a synchronous JS implementation (`sha256.js`)
 //   because WebCrypto is async-only and host imports are synchronous.
 
@@ -38,6 +40,7 @@ export const STATUS = Object.freeze({
   BUFFER_TOO_SMALL: -8,
   OUT_OF_BOUNDS: -9,
   NOT_FOUND: -10,
+  SIGNATURE_INVALID: -11,
   PENDING: 1,
 });
 const S = STATUS;
@@ -233,13 +236,14 @@ export const FUNCTIONS = Object.freeze([
 // Handles (§10.8)
 // ---------------------------------------------------------------------------
 
-/** Handle bit layout and families, mirrored in `[world_v1.handles]`. */
+/**
+ * Handle bit layout and families, mirrored in `[world_v1.handles]`:
+ * index bits 0..15, generation bits 16..25, family bits 26..31.
+ */
 export const HANDLE = Object.freeze({
   GENERATION_SHIFT: 16,
-  INSTANCE_SHIFT: 22,
-  FAMILY_SHIFT: 28,
-  MAX_GENERATION: 63,
-  MAX_INSTANCE_TAG: 63,
+  FAMILY_SHIFT: 26,
+  MAX_GENERATION: 1023,
   MAX_INDEX: 0xffff,
   FAMILY_MESH: 1,
   FAMILY_TEXTURE: 2,
@@ -249,13 +253,12 @@ export const HANDLE = Object.freeze({
 });
 const H = HANDLE;
 
-/** @typedef {{family:number, instance:number, generation:number, index:number}} HandleParts */
+/** @typedef {{family:number, generation:number, index:number}} HandleParts */
 
 /** Packs handle fields into the wire u32. @param {HandleParts} p */
 export function encodeHandle(p) {
-  return (((p.family & 0xf) << H.FAMILY_SHIFT)
-    | ((p.instance & 0x3f) << H.INSTANCE_SHIFT)
-    | ((p.generation & 0x3f) << H.GENERATION_SHIFT)
+  return (((p.family & 0x3f) << H.FAMILY_SHIFT)
+    | ((p.generation & 0x3ff) << H.GENERATION_SHIFT)
     | (p.index & 0xffff)) >>> 0;
 }
 
@@ -263,9 +266,8 @@ export function encodeHandle(p) {
 export function decodeHandle(h) {
   const u = h >>> 0;
   return {
-    family: (u >>> H.FAMILY_SHIFT) & 0xf,
-    instance: (u >>> H.INSTANCE_SHIFT) & 0x3f,
-    generation: (u >>> H.GENERATION_SHIFT) & 0x3f,
+    family: (u >>> H.FAMILY_SHIFT) & 0x3f,
+    generation: (u >>> H.GENERATION_SHIFT) & 0x3ff,
     index: u & 0xffff,
   };
 }
@@ -278,99 +280,138 @@ class Status {
 /** @param {number} code @returns {never} */
 const fail = (code) => { throw new Status(code); };
 
+let nextInstanceId = 1;
+/** A realm-unique instance id, never reused (native `InstanceId`). */
+export function newInstanceId() { return nextInstanceId++; }
+
 /**
- * A per-instance, per-family table of host resources, generation-tagged.
- * @template T
+ * One family's slot table (native `SlotTable`). The realm keeps one per
+ * family, shared by every WorldHost (see `sharedSlots`). Each live slot
+ * records its owning instance, so a handle presented by another instance
+ * is rejected exactly. A slot freed at MAX_GENERATION is retired (no ABA).
  */
-export class HandleTable {
-  /** @param {number} family @param {number} budget */
-  constructor(family, budget) {
+export class SlotTable {
+  /** @param {number} family */
+  constructor(family) {
     this.family = family;
-    /** @type {{generation:number, value:T|undefined, live:boolean}[]} */
+    /** @type {{generation:number, owner:number}[]} owner 0 = free or retired */
     this.slots = [];
     /** @type {number[]} */
     this.free = [];
     this.live = 0;
-    this.budget = Math.min(budget, H.MAX_INDEX + 1);
   }
 
-  /** Fails with RESOURCE_LIMIT if one more entry would exceed the budget. */
-  checkBudget() {
-    const exhausted = this.free.length === 0 && this.slots.length > H.MAX_INDEX;
-    if (this.live >= this.budget || exhausted) fail(S.RESOURCE_LIMIT);
-  }
+  /** True if no slot is free and the index space is used up. */
+  isFull() { return this.free.length === 0 && this.slots.length > H.MAX_INDEX; }
 
-  /** @param {number} instance @param {T} value @returns {number} handle */
-  insert(instance, value) {
-    this.checkBudget();
+  /** @param {number} owner @returns {number} handle */
+  alloc(owner) {
+    if (this.isFull()) fail(S.RESOURCE_LIMIT);
     let index = this.free.pop();
     if (index === undefined) {
-      this.slots.push({ generation: 0, value: undefined, live: false });
+      this.slots.push({ generation: 0, owner: 0 });
       index = this.slots.length - 1;
     }
     const slot = this.slots[index];
-    slot.value = value;
-    slot.live = true;
+    slot.owner = owner;
     this.live++;
-    return encodeHandle({ family: this.family, instance, generation: slot.generation, index });
-  }
-
-  /** @param {number} instance @param {number} handle @returns {number} */
-  locate(instance, handle) {
-    const h = handle >>> 0;
-    const p = decodeHandle(h);
-    if (h === 0 || p.family !== this.family || p.instance !== instance) fail(S.STALE_HANDLE);
-    const s = this.slots[p.index];
-    if (!s || s.generation !== p.generation || !s.live) fail(S.STALE_HANDLE);
-    return p.index;
-  }
-
-  /** @param {number} instance @param {number} handle @returns {T} */
-  get(instance, handle) {
-    return /** @type {T} */ (this.slots[this.locate(instance, handle)].value);
+    return encodeHandle({ family: this.family, generation: slot.generation, index });
   }
 
   /**
-   * Removes the entry; bumps the slot generation, or retires a slot that
-   * is already at MAX_GENERATION (no ABA).
-   * @param {number} instance @param {number} handle @returns {T}
+   * Slot index of a live handle owned by `owner`, else STALE_HANDLE (null,
+   * wrong family, unknown, freed, retired, stale generation, other owner).
+   * @param {number} owner @param {number} handle @returns {number}
    */
-  remove(instance, handle) {
-    const i = this.locate(instance, handle);
+  indexOf(owner, handle) {
+    const h = handle >>> 0;
+    const p = decodeHandle(h);
+    if (h === 0 || p.family !== this.family) fail(S.STALE_HANDLE);
+    const s = this.slots[p.index];
+    if (!s || s.owner !== owner || s.generation !== p.generation) fail(S.STALE_HANDLE);
+    return p.index;
+  }
+
+  /** @param {number} owner @param {number} handle @returns {number} index */
+  freeHandle(owner, handle) {
+    const i = this.indexOf(owner, handle);
+    this.release(i);
+    return i;
+  }
+
+  /** Frees slot `i`: bumps its generation, or retires it. @param {number} i */
+  release(i) {
     const slot = this.slots[i];
-    const value = /** @type {T} */ (slot.value);
-    slot.value = undefined;
-    slot.live = false;
+    if (slot.owner === 0) return;
+    slot.owner = 0;
     this.live--;
     if (slot.generation < H.MAX_GENERATION) {
       slot.generation++;
       this.free.push(i);
     }
+  }
+}
+
+/** @type {Map<number, SlotTable>} */
+const SHARED = new Map();
+/** The realm-wide slot table for `family`. @param {number} family */
+export function sharedSlots(family) {
+  let t = SHARED.get(family);
+  if (!t) SHARED.set(family, t = new SlotTable(family));
+  return t;
+}
+
+/**
+ * One instance's view of a family (native `HandleTable`): its values by
+ * slot index, over the shared SlotTable.
+ * @template T
+ */
+export class HandleTable {
+  /** @param {number} family @param {number} owner @param {number} budget */
+  constructor(family, owner, budget) {
+    this.family = family;
+    this.owner = owner;
+    /** @type {Map<number, T>} */
+    this.values = new Map();
+    this.budget = budget;
+  }
+
+  /** Live entries this instance owns. */
+  get live() { return this.values.size; }
+
+  /** Fails with RESOURCE_LIMIT if one more entry would exceed the budget. */
+  checkBudget() {
+    if (this.values.size >= this.budget || sharedSlots(this.family).isFull()) fail(S.RESOURCE_LIMIT);
+  }
+
+  /** @param {T} value @returns {number} handle */
+  insert(value) {
+    if (this.values.size >= this.budget) fail(S.RESOURCE_LIMIT);
+    const h = sharedSlots(this.family).alloc(this.owner);
+    this.values.set(decodeHandle(h).index, value);
+    return h;
+  }
+
+  /** @param {number} handle @returns {T} */
+  get(handle) {
+    return /** @type {T} */ (this.values.get(sharedSlots(this.family).indexOf(this.owner, handle)));
+  }
+
+  /** Removes the entry and invalidates `handle`. @param {number} handle @returns {T} */
+  remove(handle) {
+    const i = sharedSlots(this.family).freeHandle(this.owner, handle);
+    const value = /** @type {T} */ (this.values.get(i));
+    this.values.delete(i);
     return value;
   }
-}
 
-/** Process-wide instance tags 1..=63, round-robin (native `InstanceTag`). */
-const TAGS = { live: new Set(), next: 1 };
-
-/** @returns {number|null} the next free tag, or null if 63 are live */
-export function acquireInstanceTag() {
-  for (let k = 0; k < H.MAX_INSTANCE_TAG; k++) {
-    const tag = ((TAGS.next - 1 + k) % H.MAX_INSTANCE_TAG) + 1;
-    if (!TAGS.live.has(tag)) {
-      TAGS.live.add(tag);
-      TAGS.next = (tag % H.MAX_INSTANCE_TAG) + 1;
-      return tag;
-    }
+  /** Frees every slot this instance still owns (native `Drop`). */
+  releaseAll() {
+    const t = sharedSlots(this.family);
+    for (const i of this.values.keys()) t.release(i);
+    this.values.clear();
   }
-  return null;
 }
-
-/** @param {number} tag */
-export function releaseInstanceTag(tag) { TAGS.live.delete(tag); }
-
-/** Number of live instance tags in this JS realm. */
-export function liveInstanceTags() { return TAGS.live.size; }
 
 // ---------------------------------------------------------------------------
 // Clocks
@@ -538,9 +579,7 @@ export class WorldHost {
    * @param {HostConfig} [config]
    */
   constructor(policy = new CapabilityPolicy('granted'), config = defaultConfig()) {
-    const tag = acquireInstanceTag();
-    if (tag === null) throw new Error('RESOURCE_LIMIT: 63 live instances per host');
-    this.tag = tag;
+    this.instance = newInstanceId();
     this.policy = policy;
     this.config = { ...config, unavailable: new Set([...config.unavailable].map((f) => familyQuery(f) ?? f)) };
     this.lastTimeUs = 0;
@@ -550,13 +589,13 @@ export class WorldHost {
     this.nextSequence = 1;
     this.pointerLocked = false;
     /** @type {HandleTable<Uint8Array>} */
-    this.meshes = new HandleTable(H.FAMILY_MESH, config.gpu_budget);
+    this.meshes = new HandleTable(H.FAMILY_MESH, this.instance, config.gpu_budget);
     /** @type {HandleTable<Uint8Array>} */
-    this.textures = new HandleTable(H.FAMILY_TEXTURE, config.gpu_budget);
+    this.textures = new HandleTable(H.FAMILY_TEXTURE, this.instance, config.gpu_budget);
     /** @type {HandleTable<Uint8Array>} */
-    this.materials = new HandleTable(H.FAMILY_MATERIAL, config.gpu_budget);
+    this.materials = new HandleTable(H.FAMILY_MATERIAL, this.instance, config.gpu_budget);
     /** @type {HandleTable<AssetRequest>} */
-    this.requests = new HandleTable(H.FAMILY_ASSET_REQUEST, config.max_pending_assets);
+    this.requests = new HandleTable(H.FAMILY_ASSET_REQUEST, this.instance, config.max_pending_assets);
     /** @type {RecordedPacket[]} */
     this.packets = [];
     /** @type {Map<string, {bytes:Uint8Array, digest:string}|'stalled'>} */
@@ -570,9 +609,14 @@ export class WorldHost {
 
   // ----- embedder API ----------------------------------------------------
 
-  /** Releases the instance tag. The host must not be used afterwards. */
+  /**
+   * Frees every handle slot this instance still owns (native `Drop`), so
+   * its handles go stale. The host must not be used afterwards.
+   */
   dispose() {
-    if (!this.disposed) releaseInstanceTag(this.tag);
+    if (!this.disposed) {
+      for (const t of [this.meshes, this.textures, this.materials, this.requests]) t.releaseAll();
+    }
     this.disposed = true;
   }
 
@@ -828,7 +872,7 @@ export class WorldHost {
   opGpuCreateMesh(g, p, l, o) {
     const [d, out] = this.gpuDesc(g, p, l, o, R.MESH_DESC);
     validateMesh(d);
-    const h = this.meshes.insert(this.tag, d);
+    const h = this.meshes.insert(d);
     g.putU32(out, h);
     return S.SUCCESS;
   }
@@ -841,7 +885,7 @@ export class WorldHost {
     if (w < 1 || w > max || h < 1 || h > max || format < 1 || format > 2) fail(S.INVALID_ARGUMENT);
     const want = R.TEXTURE_DESC.size + w * h * 4;
     if (le.u32(d, 20) !== 0 || want !== d.length) fail(S.INVALID_ARGUMENT);
-    const handle = this.textures.insert(this.tag, d);
+    const handle = this.textures.insert(d);
     g.putU32(out, handle);
     return S.SUCCESS;
   }
@@ -851,8 +895,8 @@ export class WorldHost {
     const [d, out] = this.gpuDesc(g, p, l, o, R.MATERIAL_DESC);
     if (d[18] > 2 || d[19] !== 0 || le.u32(d, 20) !== 0) fail(S.INVALID_ARGUMENT);
     const tex = le.u32(d, 8);
-    if (tex !== 0) this.textures.get(this.tag, tex);
-    const handle = this.materials.insert(this.tag, d);
+    if (tex !== 0) this.textures.get(tex);
+    const handle = this.materials.insert(d);
     g.putU32(out, handle);
     return S.SUCCESS;
   }
@@ -861,9 +905,9 @@ export class WorldHost {
   opGpuDestroy(handle) {
     const h = handle >>> 0;
     switch (decodeHandle(h).family) {
-      case H.FAMILY_MESH: this.meshes.remove(this.tag, h); break;
-      case H.FAMILY_TEXTURE: this.textures.remove(this.tag, h); break;
-      case H.FAMILY_MATERIAL: this.materials.remove(this.tag, h); break;
+      case H.FAMILY_MESH: this.meshes.remove(h); break;
+      case H.FAMILY_TEXTURE: this.textures.remove(h); break;
+      case H.FAMILY_MATERIAL: this.materials.remove(h); break;
       default: fail(S.STALE_HANDLE);
     }
     return S.SUCCESS;
@@ -901,8 +945,8 @@ export class WorldHost {
     }
     for (let i = 0; i < items; i++) {
       const at = item0 + i * R.RENDER_ITEM.size;
-      this.meshes.get(this.tag, le.u32(b, at));
-      this.materials.get(this.tag, le.u32(b, at + 4));
+      this.meshes.get(le.u32(b, at));
+      this.materials.get(le.u32(b, at + 4));
     }
     return { bytes: b, frame_id: le.u64(b, 16), item_count: items, light_count: lights };
   }
@@ -915,7 +959,7 @@ export class WorldHost {
     const hash = hex(g.copy(hr));
     this.requests.checkBudget();
     const deadline_us = this.nowUs() + this.config.asset_timeout_us;
-    const h = this.requests.insert(this.tag, { hash, deadline_us, state: { kind: 'requested' } });
+    const h = this.requests.insert({ hash, deadline_us, state: { kind: 'requested' } });
     g.putU32(out.start, h);
     return S.SUCCESS;
   }
@@ -926,12 +970,11 @@ export class WorldHost {
     const res = g.range(resPtr, resLen, R.RESULT_RECORD.align);
     disjoint(buf, res);
     const hdr = g.checkOut(res, R.RESULT_RECORD.size, CANCEL_FLAG);
-    const tag = this.tag;
     const h = handle >>> 0;
-    const req = this.requests.get(tag, h);
+    const req = this.requests.get(h);
 
     if (hdr.flags & CANCEL_FLAG) {
-      this.requests.remove(tag, h);
+      this.requests.remove(h);
       g.writeResult(res, S.SUCCESS, 0, 0, LIFECYCLE.CONSUMED);
       return S.SUCCESS;
     }
@@ -965,12 +1008,12 @@ export class WorldHost {
           return S.BUFFER_TOO_SMALL;
         }
         g.bytes.set(s.bytes, buf.start);
-        this.requests.remove(tag, h);
+        this.requests.remove(h);
         g.writeResult(res, S.SUCCESS, n, n, LIFECYCLE.CONSUMED);
         return S.SUCCESS;
       }
       case 'failed':
-        this.requests.remove(tag, h);
+        this.requests.remove(h);
         g.writeResult(res, s.code, 0, 0, LIFECYCLE.CONSUMED);
         return s.code;
     }

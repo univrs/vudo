@@ -47,7 +47,7 @@ Vendored files are never re-blessed here. A drift failure means re-vendor on pur
 These are browser platform differences. All of them are handled, and none changes a fixture result.
 
 - **Untyped JS imports.** WebAssembly links a guest that imports `host_gpu_destroy` as `(i64) -> i32` against a JS function. `instantiate()` in `vudo-host.js` therefore parses the guest's type and import sections first and rejects unknown names and wrong signatures with `LinkError`. This is the browser form of the native linker's TOML check. The `a01` checks record that raw `WebAssembly.instantiate` would have linked the bad guests.
-- **No `Drop`.** Instance tags (1–63, round-robin, realm-wide) are released by `WorldHost.dispose()`.
+- **No `Drop`.** Handle slot tables are realm-wide, one per family, and each slot records its owning instance. `WorldHost.dispose()` frees the slots an instance still owns. An instance that is never disposed keeps its slots until the realm ends; it does not limit how many instances can be live.
 - **SHA-256 is computed at insert time** for raw or integrity-failure assets, not at poll time. The bytes are a host-owned copy, so the result is identical.
 - **The real clock is `performance.now()`** in microseconds, clamped to be non-decreasing. Fixtures use a manual clock.
 - **`world.physics`, `world.identity` and `world.storage` are REGISTERED**, the same as native. `host_crypto_verify` stays unimplemented until §10.5 gains a signature-invalid status.

@@ -1,18 +1,18 @@
 {
   "source_repo": "univrs-dol",
-  "source_branch": "feat/world-kernel-v1",
-  "source_commit": "5a12393a90fa8a7d41a76e793be2d13d2292abbb",
+  "source_branch": "feat/world-abi-v1-revisions",
+  "source_commit": "4309d71df3a6fd9e158eabfc1e44067817f1d7e3",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "files": [
     {
       "vendored": "vendor/fixtures.json",
       "source": "worlds/conformance/abi/fixtures.json",
-      "sha256": "b7c7463a91dfda459c1a6577ddbba3592e5c85df1dcb8cfb32de973b6007b79f"
+      "sha256": "6c92ca6c40fb4db5765497f55d5a4b2b47a5ebda4de93e820e157605f4ac5fb8"
     },
     {
       "vendored": "vendor/vudo-world-v1.toml",
       "source": "worlds/abi/vudo-world-v1.toml",
-      "sha256": "ce302f0de8bb9860d3d526805685cb5d081ed8b6d7825939bbf3e1b7a44a3036"
+      "sha256": "d6cc2e6c218f7254151baa0581aa1d8bc6ad4bfc7ffad9ba63024f2109601d60"
     }
   ]
 }

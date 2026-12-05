@@ -12,7 +12,7 @@ import {
   WorldHost, CapabilityPolicy, ManualClock, defaultConfig, instantiate,
   STATUS, CAP_STATE, FAMILIES, RECORDS, LIMITS, LIFECYCLE, HANDLE, FUNCTIONS, MODULE,
   CANCEL_FLAG, DEFAULT_TIMEOUT_US, gateStatus, decodeHandle, encodeHandle, HandleTable,
-  acquireInstanceTag, releaseInstanceTag, liveInstanceTags, systemClock, statusName,
+  SlotTable, sharedSlots, newInstanceId, systemClock, statusName,
 } from '../_shared/vudo-host.js';
 import { unhex } from '../_shared/sha256.js';
 
@@ -163,6 +163,7 @@ async function setupCase(fx, c, guestWasm) {
   const setup = c.setup ?? {};
   const { config, clock, policyDefault } = fixtureConfig(fx);
   if (typeof setup.asset_latency_polls === 'number') config.asset_latency_polls = setup.asset_latency_polls;
+  if (typeof setup.input_queue_cap === 'number') config.input_queue_cap = setup.input_queue_cap;
   const policy = new CapabilityPolicy(setup.policy_default ?? policyDefault);
   for (const [fam, d] of Object.entries(setup.policy ?? {})) policy.set(fam, /** @type {any} */ (d));
   for (const fam of setup.unavailable ?? []) config.unavailable.add(fam);
@@ -365,9 +366,9 @@ function a02(out, abi) {
   it.eq('a02_record_offset_tables_tile', w.records.map(checkLayout).filter(Boolean), []);
   it.eq('a02_header_fields', w.records.find((/** @type {any} */ r) => r.name === 'Header').fields, ['version:u16@0', 'flags:u16@2', 'size:u32@4']);
   it.eq('a02_handle_layout',
-    [w.handles.fields, w.handles.width, w.handles.null, w.handles.max_generation, w.handles.max_instance_tags, w.handles.max_index],
-    [[`index:u16@0`, `generation:u6@${HANDLE.GENERATION_SHIFT}`, `instance:u6@${HANDLE.INSTANCE_SHIFT}`, `family:u4@${HANDLE.FAMILY_SHIFT}`],
-      32, 0, HANDLE.MAX_GENERATION, HANDLE.MAX_INSTANCE_TAG, HANDLE.MAX_INDEX]);
+    [w.handles.fields, w.handles.width, w.handles.null, w.handles.max_generation, w.handles.max_index],
+    [[`index:u16@0`, `generation:u10@${HANDLE.GENERATION_SHIFT}`, `family:u6@${HANDLE.FAMILY_SHIFT}`],
+      32, 0, HANDLE.MAX_GENERATION, HANDLE.MAX_INDEX]);
   it.eq('a02_handle_families', w.handle_families.map((/** @type {any} */ f) => [f.code, f.name]),
     [[HANDLE.FAMILY_MESH, 'mesh'], [HANDLE.FAMILY_TEXTURE, 'texture'], [HANDLE.FAMILY_MATERIAL, 'material'],
       [HANDLE.FAMILY_ASSET_REQUEST, 'asset_request'], [HANDLE.FAMILY_PHYSICS_BODY, 'physics_body']]);
@@ -383,29 +384,81 @@ function a02(out, abi) {
     v.step === i + 1 && v.check.length > 0 && v.status.split(' ').some((/** @type {string} */ x) => x in STATUS)).every(Boolean), true);
 
   // Port of the handles.rs unit tests.
-  const p = { family: 15, instance: 63, generation: 63, index: 0xffff };
-  const q = { family: 1, instance: 2, generation: 3, index: 4 };
-  it.eq('a02_handle_encode_decode_roundtrip', [encodeHandle(p), decodeHandle(encodeHandle(p)), decodeHandle(encodeHandle(q))], [0xffffffff, p, q]);
-  const t = new HandleTable(HANDLE.FAMILY_MESH, 4);
-  let h = t.insert(1, null);
-  let sameSlot = true;
-  for (let i = 0; i < HANDLE.MAX_GENERATION; i++) {
-    t.remove(1, h);
-    const next = t.insert(1, null);
-    sameSlot &&= decodeHandle(next).index === decodeHandle(h).index;
-    h = next;
+  const code = (/** @type {() => any} */ f) => { try { f(); return 0; } catch (e) { return /** @type {any} */ (e).code; } };
+  const p = { family: 63, generation: 1023, index: 0xffff };
+  const q = { family: 1, generation: 3, index: 4 };
+  it.eq('a02_handle_encode_decode_roundtrip',
+    [encodeHandle(p), decodeHandle(encodeHandle(p)), encodeHandle(q), decodeHandle(encodeHandle(q))],
+    [0xffffffff, p, ((1 << 26) | (3 << 16) | 4) >>> 0, q]);
+  {
+    const me = newInstanceId();
+    const t = new SlotTable(HANDLE.FAMILY_MESH);
+    let h = t.alloc(me);
+    let sameSlotValid = true;
+    for (let i = 0; i < HANDLE.MAX_GENERATION; i++) {
+      t.freeHandle(me, h);
+      const next = t.alloc(me);
+      sameSlotValid &&= decodeHandle(next).index === decodeHandle(h).index && t.indexOf(me, next) === decodeHandle(h).index;
+      h = next;
+    }
+    const lastGen = decodeHandle(h).generation;
+    t.freeHandle(me, h); // the 1024th free retires the slot
+    const fresh = t.alloc(me);
+    it.eq('a02_slot_survives_1023_reuses_then_retires',
+      [sameSlotValid, lastGen, decodeHandle(fresh).index !== decodeHandle(h).index, code(() => t.indexOf(me, h)), t.live],
+      [true, 1023, true, S.STALE_HANDLE, 1]);
   }
-  t.remove(1, h);
-  const fresh = t.insert(1, null);
-  let stale = 0;
-  try { t.get(1, h); } catch (e) { stale = /** @type {any} */ (e).code; }
-  it.eq('a02_generation_retires_slot_no_aba', [sameSlot, decodeHandle(h).generation, decodeHandle(fresh).index !== decodeHandle(h).index, stale],
-    [true, 63, true, S.STALE_HANDLE]);
-  const b = new HandleTable(HANDLE.FAMILY_TEXTURE, 2);
-  b.insert(1, 0); b.insert(1, 0);
-  let lim = 0;
-  try { b.insert(1, 0); } catch (e) { lim = /** @type {any} */ (e).code; }
-  it.eq('a02_table_budget_enforced', lim, S.RESOURCE_LIMIT);
+  {
+    const me = newInstanceId();
+    const t = new SlotTable(HANDLE.FAMILY_TEXTURE);
+    const seen = new Set();
+    const old = [];
+    let repeated = 0;
+    for (let i = 0; i < 5000; i++) {
+      const h = t.alloc(me);
+      if (seen.has(h)) repeated++;
+      seen.add(h);
+      t.freeHandle(me, h);
+      old.push(h);
+    }
+    const live = t.alloc(me);
+    if (seen.has(live)) repeated++;
+    it.eq('a02_stale_handle_never_aliases', [repeated, old.filter((h) => code(() => t.indexOf(me, h)) !== S.STALE_HANDLE).length], [0, 0]);
+  }
+  {
+    const a = newInstanceId(), b = newInstanceId();
+    const t = new SlotTable(HANDLE.FAMILY_MATERIAL);
+    const h = t.alloc(a);
+    const hb = t.alloc(b);
+    it.eq('a02_other_instance_rejected_exactly',
+      [code(() => t.indexOf(b, h)), code(() => t.freeHandle(b, h)), t.indexOf(a, h), decodeHandle(hb).index !== decodeHandle(h).index, code(() => t.indexOf(a, hb))],
+      [S.STALE_HANDLE, S.STALE_HANDLE, decodeHandle(h).index, true, S.STALE_HANDLE]);
+  }
+  {
+    const me = newInstanceId();
+    const t = new SlotTable(HANDLE.FAMILY_MESH);
+    for (let i = 0; i <= HANDLE.MAX_INDEX; i++) t.alloc(me);
+    it.eq('a02_index_space_exhaustion_is_resource_limit', [t.isFull(), code(() => t.alloc(me))], [true, S.RESOURCE_LIMIT]);
+  }
+  const b = new HandleTable(HANDLE.FAMILY_TEXTURE, newInstanceId(), 2);
+  b.insert(0); b.insert(0);
+  it.eq('a02_table_budget_enforced', code(() => b.insert(0)), S.RESOURCE_LIMIT);
+  b.releaseAll();
+  {
+    // Physics bodies are never allocated by the host, so this check owns
+    // the realm-wide table for that family.
+    const t = new HandleTable(HANDLE.FAMILY_PHYSICS_BODY, newInstanceId(), 8);
+    const h = t.insert(null);
+    const liveBefore = sharedSlots(HANDLE.FAMILY_PHYSICS_BODY).live;
+    t.releaseAll();
+    const liveAfter = sharedSlots(HANDLE.FAMILY_PHYSICS_BODY).live;
+    const u = new HandleTable(HANDLE.FAMILY_PHYSICS_BODY, newInstanceId(), 8);
+    const h2 = u.insert(null);
+    it.eq('a02_dispose_frees_instance_slots',
+      [liveBefore, liveAfter, decodeHandle(h2).index === decodeHandle(h).index, decodeHandle(h2).generation, code(() => u.get(h))],
+      [1, 0, true, decodeHandle(h).generation + 1, S.STALE_HANDLE]);
+    u.releaseAll();
+  }
 }
 
 /** @param {Check[]} out @param {Guests} guests @param {any} fx */
@@ -507,36 +560,83 @@ async function a07(out, guests, fx) {
   const a = await mk(), b = await mk();
   const ha = createTriangle(a, 4096), hb = createTriangle(b, 4096);
   const pa = decodeHandle(ha), pb = decodeHandle(hb);
-  it.eq('a07_two_instances_distinct_tags', [a.host.tag !== b.host.tag, [pa.family, pa.index, pa.generation], ha !== hb],
-    [true, [pb.family, pb.index, pb.generation], true]);
-  it.eq('a07_cross_instance_destroy_rejected', [b.call('host_gpu_destroy', [ha | 0]), b.host.liveGpuResources()], [S.STALE_HANDLE, [1, 0, 0]]);
+  // Slot tables are realm-wide and owner-tracked: B presenting A's live
+  // handle (index, generation and family all match a live slot) is
+  // rejected exactly.
+  it.eq('a07_two_instances_share_one_index_space', [a.host.instance !== b.host.instance, pa.family === pb.family, pa.index !== pb.index],
+    [true, true, true]);
+  it.eq('a07_cross_instance_destroy_rejected', [b.call('host_gpu_destroy', [ha | 0]), b.host.liveGpuResources(), a.host.liveGpuResources()],
+    [S.STALE_HANDLE, [1, 0, 0], [1, 0, 0]]);
   const mb = createMaterial(b, 4100);
   b.header(8192, 1, 0, 232);
   b.write(8200, [1, 0, 0, 0]);
   b.putU32(8376, ha);
   b.putU32(8380, mb);
   it.eq('a07_cross_instance_packet_rejected', b.call('host_gpu_submit', [8192, 232]), S.STALE_HANDLE);
+  a.header(1024, 1, 0, 28);
+  [1, 1, 1, 0, 0xffffffff].forEach((v, i) => a.putU32(1032 + 4 * i, v));
+  const texOk = a.call('host_gpu_create_texture', [1024, 28, 4104]);
+  const ta = a.u32(4104);
+  b.write(1536, new Array(24).fill(0));
+  b.header(1536, 1, 0, 24);
+  b.putU32(1544, ta);
+  it.eq('a07_cross_instance_material_texture_rejected',
+    [texOk, b.call('host_gpu_create_material', [1536, 24, 4108]), a.call('host_gpu_destroy', [ta | 0])], [0, S.STALE_HANDLE, 0]);
   a.write(1024, unhex(HELLO_SHA256));
   const reqOk = a.call('host_asset_request', [1024, 32, 4200]);
   const req = a.u32(4200) | 0;
   b.header(2048, 1, 0, 24);
   it.eq('a07_cross_instance_asset_poll_rejected', [reqOk, b.call('host_asset_poll', [req, 8192, 64, 2048, 24])], [0, S.STALE_HANDLE]);
   it.eq('a07_own_handles_still_work', [b.call('host_gpu_destroy', [hb | 0]), a.call('host_gpu_destroy', [ha | 0])], [0, 0]);
-  const h = createTriangle(a, 4096);
-  const forged = (h ^ (1 << HANDLE.GENERATION_SHIFT)) >>> 0;
-  it.eq('a07_forged_generation_rejected', [a.call('host_gpu_destroy', [forged | 0]), a.call('host_gpu_destroy', [h | 0])], [S.STALE_HANDLE, 0]);
-  a.dispose(); b.dispose();
 
-  // Browser-specific: the realm-wide tag pool caps live instances at 63 and
-  // reuses a tag only after dispose (round-robin, as late as possible).
-  const before = liveInstanceTags();
-  const held = [];
-  for (let t = acquireInstanceTag(); t !== null; t = acquireInstanceTag()) held.push(t);
-  let refused = false;
-  try { new WorldHost(); } catch { refused = true; }
-  held.forEach(releaseInstanceTag);
-  it.eq('a07_instance_tags_capped_at_63', [before + held.length, refused, liveInstanceTags()], [63, true, before], 'browser');
+  // Forged generation: flip each generation bit of a live handle,
+  // including bits 22..25, which held the instance tag before.
+  const h = createTriangle(a, 4096);
+  const forged = [];
+  for (let bit = 0; bit < 10; bit++) forged.push(a.call('host_gpu_destroy', [(h ^ (1 << (HANDLE.GENERATION_SHIFT + bit))) | 0]));
+  it.eq('a07_forged_generation_rejected', [forged, a.call('host_gpu_destroy', [h | 0])], [new Array(10).fill(S.STALE_HANDLE), 0]);
+
+  // A stale handle never aliases a live one, however often slots are
+  // reused (past the 1023-generation retirement point).
+  const seen = new Set();
+  const old = [];
+  let repeated = 0;
+  for (let i = 0; i < 2100; i++) {
+    const x = createTriangle(a, 4096);
+    if (seen.has(x)) repeated++;
+    seen.add(x);
+    a.call('host_gpu_destroy', [x | 0]);
+    old.push(x);
+  }
+  const live = createTriangle(a, 4096);
+  if (seen.has(live)) repeated++;
+  const aliasing = old.filter((x) => a.call('host_gpu_destroy', [x | 0]) !== S.STALE_HANDLE).length;
+  it.eq('a07_stale_handle_never_aliases_after_reuse', [repeated, aliasing, a.host.liveGpuResources(), a.call('host_gpu_destroy', [live | 0])],
+    [0, 0, [1, 0, 0], 0]);
+
+  // Instances consume no handle bits: far more than the old 63 can be live
+  // at once, each with a live handle B cannot touch.
+  const many = [];
+  for (let i = 0; i < 100; i++) {
+    const r = await mk();
+    many.push([r, createTriangle(r, 4096)]);
+  }
+  const manyOk = many.every(([r, x]) => r.host.liveGpuResources()[0] === 1 && b.call('host_gpu_destroy', [x | 0]) === S.STALE_HANDLE);
+  for (const [r] of many) r.dispose();
+  it.eq('a07_100_live_instances', manyOk, true);
+
+  // dispose() frees the instance's slots: its handles go stale for good.
+  const c = await mk();
+  const hc = createTriangle(c, 4096);
+  const meshLive = sharedSlots(HANDLE.FAMILY_MESH).live;
+  c.dispose();
+  it.eq('a07_dispose_frees_slots', [meshLive - sharedSlots(HANDLE.FAMILY_MESH).live, code7(() => sharedSlots(HANDLE.FAMILY_MESH).indexOf(c.host.instance, hc))],
+    [1, S.STALE_HANDLE], 'browser');
+  a.dispose(); b.dispose();
 }
+
+/** @param {() => any} f @returns {number} the status a host call threw, or 0 */
+function code7(f) { try { f(); return 0; } catch (e) { return /** @type {any} */ (e).code; } }
 
 /** @param {Check[]} out @param {Guests} guests @param {any} fx */
 async function a08(out, guests, fx) {
@@ -615,25 +715,15 @@ function a09(out, fx, results) {
  */
 async function a09Extra(out, guests, fx) {
   const it = new Item(9, out);
-  let { config, clock } = fixtureConfig(fx);
-  let run = await Run.create(guests.guest, new CapabilityPolicy('granted'), config, clock);
-  // guest.rs range(): alignment is skipped for zero-length ranges.
-  run.header(2048, 1, 0, 24);
-  const zero = run.call('host_input_poll', [8193, 0, 2048, 24]);
-  it.eq('a09_extra_zero_length_range_skips_alignment', [zero, run.u32(2064)], [S.BUFFER_TOO_SMALL, 16], 'browser');
-  // host.rs op_capability_query(): from_utf8 keeps a leading BOM, so the
-  // name matches no family.
-  const name = [0xef, 0xbb, 0xbf, ...new TextEncoder().encode('world.core')];
-  run.write(1024, name);
-  run.header(3072, 1, 0, 24);
-  const bom = run.call('host_capability_query', [1024, name.length, 1, 3072, 24]);
-  it.eq('a09_extra_capability_name_bom_not_stripped', [bom, run.u32(3080)], [S.NOT_FOUND, CAP_STATE.UNKNOWN], 'browser');
-  run.dispose();
+  const { config, clock } = fixtureConfig(fx);
+  // Zero-length ranges skipping alignment and a leading BOM in a capability
+  // name are now shared fixtures (a03_zero_length_*, a09_capability_name_
+  // leading_bom_not_stripped). So is the dropped-count reset; this check
+  // adds that sequence numbers keep counting after an overflow.
   // host.rs push_input()/op_input_poll(): overflow drops the oldest, counts
   // it in `dropped`, and a successful poll resets the count.
-  ({ config, clock } = fixtureConfig(fx));
   config.input_queue_cap = 2;
-  run = await Run.create(guests.guest, new CapabilityPolicy('granted'), config, clock);
+  const run = await Run.create(guests.guest, new CapabilityPolicy('granted'), config, clock);
   for (const code of [1, 2, 3]) run.host.pushInput({ kind: 1, modifiers: 0, code, x: 0, y: 0 });
   run.header(2048, 1, 0, 24);
   const p1 = [run.call('host_input_poll', [8192, 256, 2048, 24]), run.u32(8200), run.u32(8204), run.u32(8192 + 16 + 4), run.u32(8192 + 16 + 8)];
