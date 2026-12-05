@@ -25,7 +25,7 @@ use world_common::*;
 /// SHA-256 of univrs-dol `worlds/abi/vudo-world-v1.toml` at the commit
 /// recorded in `abi/README.md`.
 const DOL_ABI_TOML_SHA256: &str =
-    "880ab64009e8cf0fd64d4dcffaac4949b75133b824fa31bf82960e78691eb752";
+    "ce302f0de8bb9860d3d526805685cb5d081ed8b6d7825939bbf3e1b7a44a3036";
 /// SHA-256 of univrs-dol `worlds/conformance/abi/fixtures.json` at the same
 /// commit.
 const DOL_FIXTURES_SHA256: &str =

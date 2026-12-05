@@ -4,10 +4,10 @@ These two files are byte-for-byte copies from univrs-dol. Do not edit them here.
 
 | file | univrs-dol source | SHA-256 |
 |------|-------------------|---------|
-| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `880ab64009e8cf0fd64d4dcffaac4949b75133b824fa31bf82960e78691eb752` |
+| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `ce302f0de8bb9860d3d526805685cb5d081ed8b6d7825939bbf3e1b7a44a3036` |
 | `fixtures.json` | `worlds/conformance/abi/fixtures.json` | `b7c7463a91dfda459c1a6577ddbba3592e5c85df1dcb8cfb32de973b6007b79f` |
 
-They were copied from univrs-dol branch `feat/world-kernel-v1` at commit `abc33137a14891348c1c5883e2f5cd2b7b57dce5`. Both files were last changed there in `e58eef7`, the RFC 0.2.2 P3a native reference host.
+They were copied from univrs-dol branch `feat/world-kernel-v1` at commit `5a12393a90fa8a7d41a76e793be2d13d2292abbb`. Both files were last changed there in `e58eef7`, the RFC 0.2.2 P3a native reference host.
 
 ## What uses them
 
