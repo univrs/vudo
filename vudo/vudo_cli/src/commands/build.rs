@@ -7,6 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::config::VudoConfig;
+use crate::project::{Project, Track};
 
 #[derive(Args, Debug)]
 pub struct BuildArgs {
@@ -54,6 +55,18 @@ pub async fn execute(args: BuildArgs, _config: &VudoConfig) -> Result<()> {
 
     println!("  {} {}", "Spirit:".cyan(), manifest.name);
     println!("  {} {}", "Version:".cyan(), manifest.version);
+    let project = Project::find(&project_path)?;
+    if let Some(p) = project
+        .as_ref()
+        .filter(|p| p.file.build.track == Track::Rust)
+    {
+        let output = args
+            .output
+            .clone()
+            .unwrap_or_else(|| p.output(&manifest.name));
+        return build_rust(&project_path, &output);
+    }
+
     println!("  {} {}", "Target:".cyan(), args.target);
 
     if args.release {
@@ -83,9 +96,10 @@ pub async fn execute(args: BuildArgs, _config: &VudoConfig) -> Result<()> {
     let (ast, wasm_module) =
         compile_dol(&source).with_context(|| format!("DOL compilation failed for {:?}", entry))?;
 
-    let output_path = args
-        .output
-        .unwrap_or_else(|| project_path.join(format!("{}.spirit", manifest.name)));
+    let output_path = args.output.unwrap_or_else(|| match &project {
+        Some(p) => p.output(&manifest.name),
+        None => project_path.join(format!("{}.spirit", manifest.name)),
+    });
 
     fs::write(&output_path, &wasm_module)
         .with_context(|| format!("Failed to write output to {:?}", output_path))?;
@@ -111,6 +125,52 @@ pub async fn execute(args: BuildArgs, _config: &VudoConfig) -> Result<()> {
         }
     }
 
+    Ok(())
+}
+
+/// `[build] track = "rust"` (Track A): `cargo build --release --target
+/// wasm32-unknown-unknown` in the project, then copy the cdylib to
+/// `output`. The crate's `rust-toolchain.toml` picks the toolchain.
+fn build_rust(project_path: &std::path::Path, output: &std::path::Path) -> Result<()> {
+    let cargo_toml = project_path.join("Cargo.toml");
+    let text = fs::read_to_string(&cargo_toml)
+        .with_context(|| format!("track = \"rust\" needs {:?}", cargo_toml))?;
+    let parsed: toml::Value = toml::from_str(&text).context("Failed to parse Cargo.toml")?;
+    let package = parsed
+        .get("package")
+        .and_then(|p| p.get("name"))
+        .and_then(|n| n.as_str())
+        .ok_or_else(|| anyhow::anyhow!("Cargo.toml has no [package] name"))?;
+    let target_dir = project_path.join("target");
+
+    println!(
+        "\n{} Rust world Spirit (Track A): {}",
+        "Compiling".green().bold(),
+        package
+    );
+    // The rustup proxy, not $CARGO: the project's rust-toolchain.toml pins
+    // the toolchain, so an inherited RUSTUP_TOOLCHAIN must not override it.
+    let status = std::process::Command::new("cargo")
+        .args(["build", "--release", "--target", "wasm32-unknown-unknown"])
+        .current_dir(project_path)
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .env_remove("RUSTUP_TOOLCHAIN")
+        .status()
+        .context("Failed to run cargo (is Rust installed?)")?;
+    if !status.success() {
+        anyhow::bail!("cargo build failed ({status})");
+    }
+    let built = target_dir
+        .join("wasm32-unknown-unknown/release")
+        .join(format!("{}.wasm", package.replace('-', "_")));
+    fs::copy(&built, output).with_context(|| format!("copying {:?} to {:?}", built, output))?;
+    let len = fs::metadata(output)?.len();
+    println!(
+        "\n{} Built world Spirit: {:?} ({} bytes)",
+        "✓".green().bold(),
+        output,
+        len
+    );
     Ok(())
 }
 

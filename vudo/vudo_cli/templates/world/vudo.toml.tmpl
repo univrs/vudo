@@ -1,0 +1,27 @@
+# vudo.toml: the project file every vudo command reads (RFC 0004 C2).
+# Paths are relative to this file.
+
+[build]
+# Track A: a Rust crate built for wasm32-unknown-unknown.
+track = "rust"
+output = "{{name}}.wasm"
+
+[run]
+# `vudo run` with no flags drives this session headless and prints the
+# committed state hash. Flags override: --ticks N, --frames N,
+# --script FILE, --replay VCIL.
+script = "tests/session.script.json"
+
+# `vudo test`: every case runs on a fresh instance and must reach its
+# golden. After an intended world change, `vudo test --bless` re-pins them.
+[[test.golden]]
+name = "scripted-session"
+script = "tests/session.script.json"
+tick = 634
+state_hash = "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d"
+
+[[test.golden]]
+name = "idle-600-ticks"
+ticks = 600
+tick = 601
+state_hash = "a3c13a1817f94adccbb0978255421626bdf70b6d0c7807ebca1f292d38a86b3f"

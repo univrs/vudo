@@ -7,8 +7,12 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::config::VudoConfig;
+use crate::project::{Project, Session, SessionSpec};
 use spirit_runtime::manifest::Capability;
 use vudo_vm::sandbox::{ResourceLimits, Sandbox};
+use vudo_vm::world::driver::{
+    DriverConfig, Outcome, WorldDriver, WorldModuleInfo, WorldScript, DEFAULT_FUEL_PER_CALL,
+};
 use vudo_vm::{CapabilityGrant, CapabilityScope, CapabilitySet, CapabilityType};
 use wasmtime::Val;
 
@@ -30,9 +34,38 @@ pub struct RunArgs {
     #[arg(long)]
     pub capabilities: Option<Vec<String>>,
 
-    /// Exported function to invoke
+    /// Exported function to invoke (legacy one-shot Spirits)
     #[arg(long, default_value = "main")]
     pub entry: String,
+
+    /// World mode: run `init` then `tick()` N times (RFC 0004 D1b)
+    #[arg(long, group = "session")]
+    pub ticks: Option<u64>,
+
+    /// World mode: run `init` then N frames at the manifest `fixed_hz`
+    #[arg(long, group = "session")]
+    pub frames: Option<u64>,
+
+    /// World mode: drive a scripted input session (vudo-world-script/1 JSON)
+    #[arg(long, group = "session")]
+    pub script: Option<PathBuf>,
+
+    /// World mode: replay the guest's VCIL kernel-input log
+    #[arg(long, group = "session")]
+    pub replay: Option<PathBuf>,
+
+    /// Force world mode (otherwise detected from the manifest or the wasm)
+    #[arg(long)]
+    pub world: bool,
+
+    /// World mode: keep rendering available (fake GPU). Off by default;
+    /// the state hash is the same either way
+    #[arg(long)]
+    pub render: bool,
+
+    /// World mode: write the guest's VCIL kernel-input log here afterwards
+    #[arg(long)]
+    pub save_log: Option<PathBuf>,
 
     /// Sandbox isolation level (strict, normal, permissive)
     #[arg(long, default_value = "normal")]
@@ -48,12 +81,13 @@ pub struct RunArgs {
 }
 
 pub async fn execute(args: RunArgs, _config: &VudoConfig) -> Result<()> {
-    let spirit_path = args.spirit.unwrap_or_else(|| {
+    let spirit_path = args.spirit.clone().unwrap_or_else(|| {
         // Look for built Spirit in current directory
         PathBuf::from(".")
     });
 
-    // Determine the WASM file to execute, and the manifest if there is one
+    // Determine the WASM file to execute, the manifest and vudo.toml if any
+    let mut project = None;
     let (wasm_file, manifest) = if spirit_path.is_file() {
         (spirit_path.clone(), None)
     } else {
@@ -63,10 +97,12 @@ pub async fn execute(args: RunArgs, _config: &VudoConfig) -> Result<()> {
                 fs::read_to_string(&manifest_path).context("Failed to read manifest.toml")?;
             let manifest: spirit_runtime::Manifest =
                 toml::from_str(&manifest_content).context("Failed to parse manifest.toml")?;
-            (
-                spirit_path.join(format!("{}.spirit", manifest.name)),
-                Some(manifest),
-            )
+            project = Project::find(&spirit_path)?;
+            let wasm = match &project {
+                Some(p) => p.output(&manifest.name),
+                None => spirit_path.join(format!("{}.spirit", manifest.name)),
+            };
+            (wasm, Some(manifest))
         } else {
             anyhow::bail!("Could not find Spirit package or manifest.toml");
         }
@@ -76,6 +112,18 @@ pub async fn execute(args: RunArgs, _config: &VudoConfig) -> Result<()> {
         anyhow::bail!(
             "Spirit package not found at {:?}. Run 'vudo build' first.",
             wasm_file
+        );
+    }
+
+    let wasm_bytes = fs::read(&wasm_file)
+        .with_context(|| format!("Failed to read WASM file: {:?}", wasm_file))?;
+    if is_world_run(&args, manifest.as_ref(), &wasm_bytes) {
+        return run_world(
+            &args,
+            manifest.as_ref(),
+            project.as_ref(),
+            &wasm_file,
+            &wasm_bytes,
         );
     }
 
@@ -123,10 +171,6 @@ pub async fn execute(args: RunArgs, _config: &VudoConfig) -> Result<()> {
     }
 
     let call_args = parse_call_args(&args.args)?;
-
-    // Load WASM module
-    let wasm_bytes = fs::read(&wasm_file)
-        .with_context(|| format!("Failed to read WASM file: {:?}", wasm_file))?;
 
     println!("\n{} Spirit execution...", "Starting".green().bold());
 
@@ -216,27 +260,7 @@ fn execute_in_sandbox(
     // node's identity.
     let operator = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
     let owner = operator.verifying_key().to_bytes();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-
-    let mut capability_set = CapabilitySet::new();
-    for (i, cap) in capabilities.iter().enumerate() {
-        let mut grant = CapabilityGrant::new(
-            i as u64 + 1,
-            *cap,
-            vm_required_scope(*cap),
-            owner,
-            owner,
-            now,
-            None,
-            [0u8; 64],
-        );
-        use ed25519_dalek::Signer;
-        grant.signature = operator.sign(&grant.hash_for_signing()).to_bytes();
-        capability_set.add_grant(grant);
-    }
+    let capability_set = signed_grants(&operator, capabilities);
 
     let storage = std::sync::Arc::new(vudo_vm::host::InMemoryStorage::new());
     let credit = std::sync::Arc::new(vudo_vm::host::InMemoryCreditLedger::new());
@@ -261,6 +285,205 @@ fn execute_in_sandbox(
     sandbox
         .invoke(entry, call_args)
         .map_err(|e| anyhow::anyhow!("Failed to invoke `{}`: {}", entry, e))
+}
+
+/// Grants for `capabilities`, signed by the local operator key.
+pub(crate) fn signed_grants(
+    operator: &ed25519_dalek::SigningKey,
+    capabilities: &[CapabilityType],
+) -> CapabilitySet {
+    let owner = operator.verifying_key().to_bytes();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut capability_set = CapabilitySet::new();
+    for (i, cap) in capabilities.iter().enumerate() {
+        let mut grant = CapabilityGrant::new(
+            i as u64 + 1,
+            *cap,
+            vm_required_scope(*cap),
+            owner,
+            owner,
+            now,
+            None,
+            [0u8; 64],
+        );
+        use ed25519_dalek::Signer;
+        grant.signature = operator.sign(&grant.hash_for_signing()).to_bytes();
+        capability_set.add_grant(grant);
+    }
+    capability_set
+}
+
+/// World mode when asked for (`--world` or a session flag), when the
+/// manifest's `[world] exports` include `frame`, or when a manifest-less
+/// wasm imports `vudo_world_v1` and exports the `world.core.v1` set. A
+/// world-ABI guest that only exports `main` still runs one-shot.
+fn is_world_run(args: &RunArgs, manifest: Option<&spirit_runtime::Manifest>, wasm: &[u8]) -> bool {
+    if args.world
+        || args.ticks.is_some()
+        || args.frames.is_some()
+        || args.script.is_some()
+        || args.replay.is_some()
+    {
+        return true;
+    }
+    if let Some(w) = manifest.and_then(|m| m.world.as_ref()) {
+        return w.exports.iter().any(|e| e == "frame");
+    }
+    WorldModuleInfo::inspect(wasm)
+        .map(|i| i.imports_world() && i.is_world_spirit())
+        .unwrap_or(false)
+}
+
+/// Requested capabilities: the manifest's plus `extra` CLI/vudo.toml names.
+pub(crate) fn requested_capabilities(
+    manifest: Option<&spirit_runtime::Manifest>,
+    extra: &[String],
+) -> Result<Vec<CapabilityType>> {
+    let mut requested: Vec<CapabilityType> = manifest
+        .map(|m| m.capabilities.iter().map(to_capability_type).collect())
+        .unwrap_or_default();
+    for cap in extra {
+        requested.extend(parse_cli_capability(cap)?);
+    }
+    requested.sort_by_key(|c| *c as u8);
+    requested.dedup();
+    Ok(requested)
+}
+
+/// Inputs for one headless world session.
+pub(crate) struct WorldRun<'a> {
+    pub wasm: &'a [u8],
+    pub capabilities: &'a [CapabilityType],
+    pub session: &'a Session,
+    pub render: bool,
+    pub fuel_per_call: u64,
+    pub memory_bytes: Option<u64>,
+    pub fixed_hz: u32,
+}
+
+/// Drives one world session on a fresh [`WorldDriver`] (the shared
+/// driver, RFC 0004 §2.5) and returns the outcome and the driver.
+pub(crate) fn drive_world(r: &WorldRun<'_>) -> Result<(Outcome, WorldDriver)> {
+    let operator = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+    let mut limits = ResourceLimits::default();
+    if let Some(m) = r.memory_bytes {
+        limits.memory_bytes = m;
+    }
+    let config = DriverConfig {
+        capabilities: signed_grants(&operator, r.capabilities),
+        limits,
+        fuel_per_call: Some(r.fuel_per_call),
+        fixed_hz: r.fixed_hz,
+        render: r.render,
+        owner: operator.verifying_key().to_bytes(),
+        ..DriverConfig::default()
+    };
+    let mut driver = WorldDriver::new(r.wasm, config)?;
+    let outcome = match r.session {
+        Session::Ticks(n) => driver.run_ticks(*n)?,
+        Session::Frames(n) => driver.run_frames(*n)?,
+        Session::Script(p) => {
+            let text = fs::read_to_string(p).with_context(|| format!("reading script {p:?}"))?;
+            driver.run_script(&WorldScript::from_json(&text)?)?
+        }
+        Session::Replay(p) => {
+            let log = fs::read(p).with_context(|| format!("reading VCIL log {p:?}"))?;
+            driver.replay_vcil(&log)?
+        }
+    };
+    Ok((outcome, driver))
+}
+
+/// Default session when neither flags nor `vudo.toml [run]` name one.
+pub(crate) const DEFAULT_WORLD_TICKS: u64 = 600;
+
+fn run_world(
+    args: &RunArgs,
+    manifest: Option<&spirit_runtime::Manifest>,
+    project: Option<&Project>,
+    wasm_file: &std::path::Path,
+    wasm: &[u8],
+) -> Result<()> {
+    let run = project.map(|p| &p.file.run);
+    let cli = SessionSpec {
+        ticks: args.ticks,
+        frames: args.frames,
+        script: args.script.clone(),
+        replay: args.replay.clone(),
+    };
+    let session = match cli.resolve(std::path::Path::new(""))? {
+        Some(s) => s,
+        None => match (run, project) {
+            (Some(r), Some(p)) => r.session.resolve(&p.dir)?,
+            _ => None,
+        }
+        .unwrap_or(Session::Ticks(DEFAULT_WORLD_TICKS)),
+    };
+    let mut extra: Vec<String> = run.map(|r| r.capabilities.clone()).unwrap_or_default();
+    extra.extend(args.capabilities.iter().flatten().cloned());
+    let capabilities = requested_capabilities(manifest, &extra)?;
+    let fuel_per_call = args
+        .fuel
+        .or(manifest
+            .and_then(|m| m.resources.as_ref())
+            .and_then(|r| r.fuel))
+        .unwrap_or(DEFAULT_FUEL_PER_CALL);
+    let memory_bytes = parse_memory_limit(args.memory.as_deref())?
+        .map(|m| m as u64)
+        .or(manifest
+            .and_then(|m| m.resources.as_ref())
+            .and_then(|r| r.memory_bytes));
+    let fixed_hz = manifest
+        .and_then(|m| m.world.as_ref())
+        .map(|w| w.fixed_hz)
+        .unwrap_or(60);
+    let render = args.render || run.is_some_and(|r| r.render);
+
+    println!("{} world Spirit: {:?}", "Running".green().bold(), wasm_file);
+    println!("  {} {}", "Session:".cyan(), session.describe());
+    println!("  {} {} per call", "Fuel:".cyan(), fuel_per_call);
+    println!(
+        "  {} {}",
+        "Render:".cyan(),
+        if render { "on (fake GPU)" } else { "off" }
+    );
+    for cap in &capabilities {
+        println!("  {} {:?}", "Capability:".cyan(), cap);
+    }
+
+    let (outcome, mut driver) = drive_world(&WorldRun {
+        wasm,
+        capabilities: &capabilities,
+        session: &session,
+        render,
+        fuel_per_call,
+        memory_bytes,
+        fixed_hz,
+    })?;
+
+    if let Some(path) = &args.save_log {
+        let log = driver
+            .input_log()?
+            .ok_or_else(|| anyhow::anyhow!("guest exports no VCIL log (input_log_ptr/len)"))?;
+        fs::write(path, &log).with_context(|| format!("writing {path:?}"))?;
+        println!("  {} {:?} ({} bytes)", "VCIL log:".cyan(), path, log.len());
+    }
+
+    println!(
+        "  {} {}",
+        "Tick:".green(),
+        outcome
+            .tick
+            .map(|t| t.to_string())
+            .unwrap_or_else(|| "unknown (no world_tick export)".into())
+    );
+    println!("  {} {}", "Fuel used:".green(), outcome.fuel);
+    println!("  {} {}", "State hash:".green(), outcome.state_hash_hex());
+    println!("\n{} World session completed", "✓".green().bold());
+    Ok(())
 }
 
 /// The scope at which `vudo_vm` host functions check each capability.
@@ -306,7 +529,8 @@ fn to_capability_type(cap: &Capability) -> CapabilityType {
 }
 
 /// Map a `--capabilities` value to VM capabilities. Accepts the shorthands
-/// `net`/`network`, `fs`/`storage`, `log`, `time`, `random`, or any manifest
+/// `net`/`network`, `fs`/`storage`, `log`, `time`, `random`, `world` (every
+/// world capability the VM implements), or any manifest
 /// capability name (e.g. `storage_read`, `world_render`).
 fn parse_cli_capability(cap: &str) -> Result<Vec<CapabilityType>> {
     use CapabilityType::*;
@@ -321,6 +545,7 @@ fn parse_cli_capability(cap: &str) -> Result<Vec<CapabilityType>> {
         "log" => vec![ActuatorLog],
         "time" => vec![SensorTime],
         "random" => vec![SensorRandom],
+        "world" => WorldDriver::world_capabilities(),
         other => {
             let parsed: Capability =
                 serde_json::from_value(serde_json::Value::String(other.to_string()))

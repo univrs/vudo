@@ -1,0 +1,28 @@
+# {{name}}
+
+A `vudo_world_v1` world Spirit (RFC 0004), Track A: Rust on the univrs-dol
+world kernel and Spirit runtime, with the world defined in `world.dol`.
+It starts as the univrs-dol cube world, so its goldens equal the cube's.
+
+```bash
+vudo build                 # cargo → wasm32 → {{name}}.wasm
+vudo test                  # replay the goldens in vudo.toml
+vudo run                   # the [run] session; prints tick and state hash
+vudo run --ticks 600       # init + tick() x 600, headless
+vudo run --script tests/session.script.json --save-log session.vcil
+vudo run --replay session.vcil
+```
+
+Needs Rust via rustup (the pinned toolchain and the wasm32 target install
+on first build) and network access to fetch univrs/dol.
+
+- `world.dol`: the world (manifest, budgets, motion, look).
+- `src/`: behaviour (`sim.rs` authoritative world, `input.rs` keys →
+  velocity, `content.rs` camera and render packet).
+- `tests/session.script.json`: a scripted input session
+  (`vudo-world-script/1`: per frame, advance the clock `dt_us`, queue
+  `events`, call `frame()`, then `tick()` if `tick`).
+- `manifest.toml`: the signed Spirit manifest; `vudo.toml`: the project.
+
+Changing `world.dol` or `src/` changes the state hash on purpose: run
+`vudo test --bless` to re-pin the goldens, and commit them.

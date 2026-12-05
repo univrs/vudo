@@ -191,6 +191,22 @@ cargo fmt --all -- --check
 CI compiles a DOL `sex fun` Spirit that calls `host_log`, runs it in the VM and checks its output
 (`cargo test -p vudo_cli --test e2e_spirit_lifecycle test_h0`).
 
+**World Spirits (`vudo_world_v1`, RFC 0004 D1b)**
+
+```bash
+vudo new my-world --template world   # Track A Rust world (univrs-dol cube + world.dol), vudo.toml
+cd my-world
+vudo build                           # [build] track = "rust": cargo → wasm32 → my-world.wasm
+vudo test                            # replays every [[test.golden]] in vudo.toml; non-zero on mismatch
+vudo run --ticks 600                 # headless; prints the committed tick and state hash
+vudo run --script s.json --save-log s.vcil && vudo run --replay s.vcil
+```
+
+All of these drive the guest through one shared world driver,
+`vudo_vm::world::driver::WorldDriver` (the loop mycelial-node uses too). Rendering is off by
+default and never changes the hash. `vudo.toml` is documented in `vudo_cli/src/project.rs`; the
+script format (`vudo-world-script/1`) in `vudo_vm/src/world/driver.rs`.
+
 **Next: Phase 3 - Compilation Pipeline**
 
 - DOL type enforcement (type errors are not yet rejected by the compiler)
