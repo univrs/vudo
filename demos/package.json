@@ -1,0 +1,14 @@
+{
+  "name": "vudo-demos",
+  "private": true,
+  "description": "Dev-only tooling for the demos gate. The demos themselves need no install or build.",
+  "type": "module",
+  "scripts": {
+    "test": "node test-all.mjs",
+    "smoke": "node smoke.mjs",
+    "catalog": "node build-catalog.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.64.1"
+  }
+}
