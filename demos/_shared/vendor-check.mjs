@@ -3,8 +3,16 @@
 //
 // The sibling repo is found at $UNIVRS_DOL_DIR, else ../../../univrs-dol
 // relative to the demos/<demo>/ directory (i.e. next to this repo).
+//
+// If the checkout's working tree does not match the lock (it may be on an
+// older or unrelated branch), the file is also read from the lock's
+// `source_commit` with `git show`. A match there passes with a WARN detail,
+// because it proves the vendored copy came from that commit but says
+// nothing about the checked-out branch. A mismatch at the recorded commit
+// always fails.
 
 import { readFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { sha256, hex } from './sha256.js';
 
@@ -35,12 +43,29 @@ export function checkVendored(demoDir) {
     if (dolFound) {
       const p = join(dolDir, e.source);
       const src = existsSync(p) ? hex(sha256(readFileSync(p))) : 'missing';
+      if (src === e.sha256) {
+        rows.push({ file: `univrs-dol:${e.source}`, ok: true, detail: 'matches lock' });
+        continue;
+      }
+      const atCommit = lock.source_commit ? gitShowSha(dolDir, lock.source_commit, e.source) : null;
       rows.push({
         file: `univrs-dol:${e.source}`,
-        ok: src === e.sha256,
-        detail: src === e.sha256 ? 'matches lock' : `univrs-dol sha256 ${src} != lock ${e.sha256} (re-vendor deliberately)`,
+        ok: atCommit === e.sha256,
+        detail: atCommit === e.sha256
+          ? `WARN checkout has ${src === 'missing' ? 'no such file' : `sha256 ${src.slice(0, 16)}…`}; matches lock at ${lock.source_commit.slice(0, 7)}`
+          : `univrs-dol sha256 ${src} != lock ${e.sha256}${atCommit ? ` (at ${lock.source_commit.slice(0, 7)}: ${atCommit})` : ''} (re-vendor deliberately)`,
       });
     }
   }
   return { rows, dolDir, dolFound };
+}
+
+/** SHA-256 hex of `path` at `commit` in the repo at `dir`, or null. @param {string} dir @param {string} commit @param {string} path */
+function gitShowSha(dir, commit, path) {
+  try {
+    const bytes = execFileSync('git', ['-C', dir, 'show', `${commit}:${path}`], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
+    return hex(sha256(new Uint8Array(bytes)));
+  } catch {
+    return null;
+  }
 }

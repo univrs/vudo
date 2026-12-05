@@ -1,0 +1,432 @@
+{
+  "runner": "demos/cube/run.mjs",
+  "node": "v22.22.0",
+  "default_guest": "cube",
+  "guests": {
+    "cube": {
+      "path": "vendor/cube.wasm",
+      "sha256": "175edd981e93077d8ed426226294a2e9496e9301c4333f6efe699c7c8ada15e2",
+      "loop": "guest",
+      "stand_in": false,
+      "frames": 600,
+      "ticks": 634,
+      "live_hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+      "replay_hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+      "render_denied_hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+      "golden": {
+        "file": "vendor/script_state_hash.hex",
+        "expected": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+        "actual": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+        "tick": 634
+      }
+    },
+    "dev": {
+      "path": "dev-guest/cube-dev.wasm",
+      "sha256": "9858793fb3d2a17f11b299bb0669fae6a4243110c3db8b0ef8fbf6dffc8b9b01",
+      "loop": "host",
+      "stand_in": true,
+      "frames": 600,
+      "ticks": 644,
+      "live_hash": "31f7ee617ef97da4d1b50c83cc94e8cbe1530a0c17de97efb9db0911f9a14a1e",
+      "replay_hash": "31f7ee617ef97da4d1b50c83cc94e8cbe1530a0c17de97efb9db0911f9a14a1e",
+      "render_denied_hash": "31f7ee617ef97da4d1b50c83cc94e8cbe1530a0c17de97efb9db0911f9a14a1e",
+      "golden": null
+    }
+  },
+  "golden": {
+    "file": "vendor/script_state_hash.hex",
+    "expected": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+    "actual": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+    "tick": 634
+  },
+  "passed": 77,
+  "total": 77,
+  "ok": true,
+  "checks": [
+    {
+      "name": "drift vendor/vudo-world-v1.toml",
+      "ok": true,
+      "detail": "sha256 33a1910442c11b334063d19b85f6f4a5248ce2ee9d844ef8102cf67bec021b98"
+    },
+    {
+      "name": "drift univrs-dol:worlds/abi/vudo-world-v1.toml",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/cube.wasm",
+      "ok": true,
+      "detail": "sha256 175edd981e93077d8ed426226294a2e9496e9301c4333f6efe699c7c8ada15e2"
+    },
+    {
+      "name": "drift univrs-dol:worlds/spirits/cube/cube.wasm",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/script_state_hash.hex",
+      "ok": true,
+      "detail": "sha256 10e62f9f655541bafc967bc0aacbf43dcc2b6bb6c897d8cca616ddaf9d9e54a3"
+    },
+    {
+      "name": "drift univrs-dol:worlds/conformance/spirit_cube/script_state_hash.hex",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "dev guest .wat matches gen.js",
+      "ok": true,
+      "detail": "run node demos/cube/dev-guest/build.mjs if not"
+    },
+    {
+      "name": "dev guest .wasm assembled from .wat",
+      "ok": true,
+      "detail": "wasm-tools parse"
+    },
+    {
+      "name": "layout RenderPacket",
+      "ok": true,
+      "detail": "9 offsets match TOML"
+    },
+    {
+      "name": "layout RenderItem",
+      "ok": true,
+      "detail": "6 offsets match TOML"
+    },
+    {
+      "name": "layout RenderLight",
+      "ok": true,
+      "detail": "7 offsets match TOML"
+    },
+    {
+      "name": "layout MeshDesc",
+      "ok": true,
+      "detail": "4 offsets match TOML"
+    },
+    {
+      "name": "layout TextureDesc",
+      "ok": true,
+      "detail": "4 offsets match TOML"
+    },
+    {
+      "name": "layout MaterialDesc",
+      "ok": true,
+      "detail": "6 offsets match TOML"
+    },
+    {
+      "name": "math trs rotates +X to -Z (90 deg about +Y)",
+      "ok": true,
+      "detail": "col0 0.000,0.000,-1.000"
+    },
+    {
+      "name": "math normal matrix = inverse transpose",
+      "ok": true,
+      "detail": "diag 0.5,0.25,0.125"
+    },
+    {
+      "name": "math [0,1] -> GL clip z remap",
+      "ok": true,
+      "detail": "-1 -0.20000000298023224"
+    },
+    {
+      "name": "math rgba8 byte order R,G,B,A + sRGB decode",
+      "ok": true,
+      "detail": "1.0000 0.0000 0.2159 1.0000"
+    },
+    {
+      "name": "loop 60 frames at 60 Hz -> 59..60 ticks",
+      "ok": true,
+      "detail": "60 ticks"
+    },
+    {
+      "name": "loop 1000 ms hitch -> clamp 250 ms, 4 steps, overload",
+      "ok": true,
+      "detail": "{\"steps\":4,\"alpha\":1.4921397450962103e-15,\"overloaded\":true}"
+    },
+    {
+      "name": "loop 40 ms -> 2 steps, alpha 0.4",
+      "ok": true,
+      "detail": "steps 2 alpha 0.4000"
+    },
+    {
+      "name": "loop alpha Q16.16 encoding",
+      "ok": true,
+      "detail": "0, 0.5, 1 -> 0, 32768, 65536"
+    },
+    {
+      "name": "[cube] init, ticks and frames succeed",
+      "ok": true,
+      "detail": "init 0, 0 failed ticks, frame() 0x600"
+    },
+    {
+      "name": "[cube] guest-driven §3.5 loop ends on tick 634",
+      "ok": true,
+      "detail": "world_tick 634 after 600 frame() + 12 tick()"
+    },
+    {
+      "name": "[cube] render allowed: one valid packet per frame",
+      "ok": true,
+      "detail": "render status 0x600, 600 packets"
+    },
+    {
+      "name": "[cube] packets: frame_id up, unit quats, live handles, alpha, sun",
+      "ok": true,
+      "detail": "600/600"
+    },
+    {
+      "name": "[cube] packets: directional light shaded",
+      "ok": true,
+      "detail": "toward-light 0.358,0.894,0.268"
+    },
+    {
+      "name": "[cube] packets: input moves the cube",
+      "ok": true,
+      "detail": "t 0.00,0.50,0.00 -> 15.50,0.50,-15.50"
+    },
+    {
+      "name": "[cube] frame() x65 leaves the state hash alone",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1"
+    },
+    {
+      "name": "[cube] negative: input changes the hash",
+      "ok": true,
+      "detail": "with input b4bffdcbd52d42c1, without aee394ba21fa1104"
+    },
+    {
+      "name": "[cube] render denied: CAPABILITY_DENIED, no packets, no resources",
+      "ok": true,
+      "detail": "render status -1x600"
+    },
+    {
+      "name": "[cube] render denied hash == render allowed hash",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1 @ tick 634"
+    },
+    {
+      "name": "[cube] render unavailable: RESOURCE_UNAVAILABLE, no packets",
+      "ok": true,
+      "detail": "render status -3x600"
+    },
+    {
+      "name": "[cube] render unavailable hash == render allowed hash",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1"
+    },
+    {
+      "name": "[cube] render toggled live: denied, unavailable, resumed",
+      "ok": true,
+      "detail": "render status -3x50 -1x150 0x400"
+    },
+    {
+      "name": "[cube] render toggled hash == render allowed hash",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1"
+    },
+    {
+      "name": "[cube] replay headless == live hash",
+      "ok": true,
+      "detail": "634 ticks, 12 events, 675 logged host results, 11.0 ms"
+    },
+    {
+      "name": "[cube] replay reproduces the guest VCIL log byte for byte",
+      "ok": true,
+      "detail": "20336 B = 48 + 32 x 634, sha256 1884d522c6a76eb4"
+    },
+    {
+      "name": "[cube] replay of the render-denied log == live hash",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1"
+    },
+    {
+      "name": "[cube] negative: replay of a tampered log differs",
+      "ok": true,
+      "detail": "dropped input at 31:0: 8f48de3dc43a730a"
+    },
+    {
+      "name": "[cube] mouse-look moves the camera, not the hash",
+      "ok": true,
+      "detail": "view[300] differs, VCIL identical"
+    },
+    {
+      "name": "[cube] negative: input denied -> cube still, hash differs",
+      "ok": true,
+      "detail": "aee394ba21fa1104"
+    },
+    {
+      "name": "[cube] backend sees each validated resource once",
+      "ok": true,
+      "detail": "{\"createMesh\":2,\"createMaterial\":2,\"submit\":600}"
+    },
+    {
+      "name": "[cube] backend sees exactly the validated packets",
+      "ok": true,
+      "detail": "600 packets, render status 0x600"
+    },
+    {
+      "name": "[cube] a backend attached mid-run gets the live resources",
+      "ok": true,
+      "detail": "4 re-announced"
+    },
+    {
+      "name": "[cube] rejected calls never reach the backend",
+      "ok": true,
+      "detail": "statuses -5 -9 -7 -5"
+    },
+    {
+      "name": "[cube] destroy reaches the backend after success",
+      "ok": true,
+      "detail": "status 0"
+    },
+    {
+      "name": "[cube] dispose resets the backend",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "[cube] a throwing backend changes no status and no hash",
+      "ok": true,
+      "detail": "render status 0x600"
+    },
+    {
+      "name": "[cube] golden vendor/script_state_hash.hex",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d @ tick 634"
+    },
+    {
+      "name": "[dev] init, ticks and frames succeed",
+      "ok": true,
+      "detail": "init 0, 0 failed ticks, frame() 0x600"
+    },
+    {
+      "name": "[dev] host-driven §3.5 loop tick count",
+      "ok": true,
+      "detail": "644 ticks over 600 frames, 2 overload frames (backlog dropped)"
+    },
+    {
+      "name": "[dev] render allowed: one valid packet per frame",
+      "ok": true,
+      "detail": "render status 0x600, 600 packets"
+    },
+    {
+      "name": "[dev] packets: frame_id up, unit quats, live handles, alpha, sun",
+      "ok": true,
+      "detail": "600/600"
+    },
+    {
+      "name": "[dev] packets: directional light shaded",
+      "ok": true,
+      "detail": "toward-light -0.447,0.744,0.496"
+    },
+    {
+      "name": "[dev] packets: input moves the cube",
+      "ok": true,
+      "detail": "q 0.00,-0.98,-0.02,0.22 -> 0.01,-0.95,-0.02,0.30"
+    },
+    {
+      "name": "[dev] frame() x65 leaves the state hash alone",
+      "ok": true,
+      "detail": "31f7ee617ef97da4"
+    },
+    {
+      "name": "[dev] negative: input changes the hash",
+      "ok": true,
+      "detail": "with input 31f7ee617ef97da4, without 56d0bc4db3655306"
+    },
+    {
+      "name": "[dev] render denied: CAPABILITY_DENIED, no packets, no resources",
+      "ok": true,
+      "detail": "render status -1x600"
+    },
+    {
+      "name": "[dev] render denied hash == render allowed hash",
+      "ok": true,
+      "detail": "31f7ee617ef97da4 @ tick 644"
+    },
+    {
+      "name": "[dev] render unavailable: RESOURCE_UNAVAILABLE, no packets",
+      "ok": true,
+      "detail": "render status -3x600"
+    },
+    {
+      "name": "[dev] render unavailable hash == render allowed hash",
+      "ok": true,
+      "detail": "31f7ee617ef97da4"
+    },
+    {
+      "name": "[dev] render toggled live: denied, unavailable, resumed",
+      "ok": true,
+      "detail": "render status -3x50 -1x150 0x400"
+    },
+    {
+      "name": "[dev] render toggled hash == render allowed hash",
+      "ok": true,
+      "detail": "31f7ee617ef97da4"
+    },
+    {
+      "name": "[dev] replay headless == live hash",
+      "ok": true,
+      "detail": "644 ticks, 57 events, 46 logged host results, 5.9 ms"
+    },
+    {
+      "name": "[dev] replay of the render-denied log == live hash",
+      "ok": true,
+      "detail": "31f7ee617ef97da4"
+    },
+    {
+      "name": "[dev] negative: replay of a tampered log differs",
+      "ok": true,
+      "detail": "dropped input at 21:0: 593c5e21f7c8ce7c"
+    },
+    {
+      "name": "[dev] pointer lock denied live -> logged CAPABILITY_DENIED",
+      "ok": true,
+      "detail": "1 lock calls"
+    },
+    {
+      "name": "[dev] replay with logged lock denial == live hash",
+      "ok": true,
+      "detail": "lock-denied run differs from the lock-granted run"
+    },
+    {
+      "name": "[dev] backend sees each validated resource once",
+      "ok": true,
+      "detail": "{\"createMesh\":1,\"createMaterial\":2,\"submit\":600}"
+    },
+    {
+      "name": "[dev] backend sees exactly the validated packets",
+      "ok": true,
+      "detail": "600 packets, render status 0x600"
+    },
+    {
+      "name": "[dev] a backend attached mid-run gets the live resources",
+      "ok": true,
+      "detail": "3 re-announced"
+    },
+    {
+      "name": "[dev] rejected calls never reach the backend",
+      "ok": true,
+      "detail": "statuses -2 -9 -7 -2"
+    },
+    {
+      "name": "[dev] destroy reaches the backend after success",
+      "ok": true,
+      "detail": "status 0"
+    },
+    {
+      "name": "[dev] dispose resets the backend",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "[dev] a throwing backend changes no status and no hash",
+      "ok": true,
+      "detail": "render status 0x600"
+    },
+    {
+      "name": "lock adapter: bad answer -> RESOURCE_UNAVAILABLE; arg, gate first",
+      "ok": true,
+      "detail": "-3 -2 -1, adapter called 1x"
+    }
+  ]
+}

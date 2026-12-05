@@ -20,6 +20,17 @@
 //   disposed keeps its slots until the realm ends.
 // * SHA-256 is computed by a synchronous JS implementation (`sha256.js`)
 //   because WebCrypto is async-only and host imports are synchronous.
+//
+// Rendering backends (RFC 0003 §14.3, P4). By default `host_gpu_*` is the
+// headless fake: it validates, keeps the handles and records every packet.
+// `setGpuBackend()` attaches a real renderer (gpu-webgpu.js, gpu-webgl2.js).
+// The backend is told about a resource or packet only AFTER the host has
+// validated it and committed the state change, and it receives host-owned
+// copies. Backend exceptions are logged and swallowed: a backend can never
+// change a status code or skip validation. `setPointerLockAdapter()` plugs
+// the browser Pointer Lock API into host_pointer_lock the same way (it runs
+// after the enable check and may only answer SUCCESS, CAPABILITY_DENIED or
+// RESOURCE_UNAVAILABLE).
 
 import { sha256, hex } from './sha256.js';
 
@@ -405,6 +416,12 @@ export class HandleTable {
     return value;
   }
 
+  /** Live [handle, value] pairs this instance owns. @returns {[number, T][]} */
+  entries() {
+    const t = sharedSlots(this.family);
+    return [...this.values].map(([i, v]) => [encodeHandle({ family: this.family, generation: t.slots[i].generation, index: i }), v]);
+  }
+
   /** Frees every slot this instance still owns (native `Drop`). */
   releaseAll() {
     const t = sharedSlots(this.family);
@@ -551,6 +568,18 @@ const le = {
  * @typedef {{bytes:Uint8Array, frame_id:bigint, item_count:number, light_count:number}} RecordedPacket
  * @typedef {{kind:'requested'}|{kind:'pending', polls:number}|{kind:'ready', bytes:Uint8Array}|{kind:'failed', code:number}} AssetState
  * @typedef {{hash:string, deadline_us:number, state:AssetState}} AssetRequest
+ * @typedef {{
+ *   name?: string,
+ *   createMesh?(handle: number, desc: Uint8Array): void,
+ *   createTexture?(handle: number, desc: Uint8Array): void,
+ *   createMaterial?(handle: number, desc: Uint8Array): void,
+ *   destroy?(handle: number): void,
+ *   submit?(packet: Uint8Array): void,
+ *   reset?(): void,
+ * }} GpuBackend
+ *   Real renderer behind host_gpu_*. Every argument is a validated,
+ *   host-owned copy; handles are already live (or already freed, for
+ *   destroy). Return values are ignored and exceptions are swallowed.
  */
 
 /**
@@ -605,6 +634,54 @@ export class WorldHost {
     /** @type {WebAssembly.Memory|null} */
     this.memory = null;
     this.disposed = false;
+    /** @type {GpuBackend|null} null = headless fake */
+    this.gpu = null;
+    /** Packets kept in `packets`; the newest win. Infinity for the fake. */
+    this.packetHistory = Infinity;
+    /** @type {((enable: boolean) => number)|null} */
+    this.pointerLockAdapter = null;
+  }
+
+  /**
+   * Attaches a real renderer behind host_gpu_* (null restores the headless
+   * fake). Call between guest calls. Resources that are already live are
+   * announced to the new backend (textures, then meshes, then materials),
+   * so a backend can be swapped mid-run, e.g. WebGPU lost -> WebGL2.
+   * `packetHistory` bounds `packets` for long-running pages; the fake keeps
+   * every packet.
+   * @param {GpuBackend|null} backend @param {{packetHistory?: number}} [opts]
+   */
+  setGpuBackend(backend, opts = {}) {
+    this.gpu = backend;
+    this.packetHistory = opts.packetHistory ?? (backend ? 1 : Infinity);
+    for (const [h, d] of this.textures.entries()) this.notifyGpu('createTexture', h, d);
+    for (const [h, d] of this.meshes.entries()) this.notifyGpu('createMesh', h, d);
+    for (const [h, d] of this.materials.entries()) this.notifyGpu('createMaterial', h, d);
+  }
+
+  /**
+   * Pointer Lock API adapter for host_pointer_lock. Runs after the enable
+   * argument is validated; its status is the call's status, and
+   * `pointerLocked` changes only on SUCCESS. Any other answer is mapped to
+   * RESOURCE_UNAVAILABLE so an adapter cannot invent a status.
+   * @param {((enable: boolean) => number)|null} fn
+   */
+  setPointerLockAdapter(fn) { this.pointerLockAdapter = fn; }
+
+  /**
+   * Tells the backend about an already-validated, already-committed change.
+   * Never throws and never affects the status the guest sees.
+   * @param {'createMesh'|'createTexture'|'createMaterial'|'destroy'|'submit'|'reset'} op
+   * @param {...any} args
+   */
+  notifyGpu(op, ...args) {
+    const b = this.gpu;
+    if (!b) return;
+    try {
+      /** @type {any} */ (b)[op]?.(...args);
+    } catch (e) {
+      console.error(`gpu backend ${b.name ?? ''} ${op} failed (status unaffected)`, e);
+    }
   }
 
   // ----- embedder API ----------------------------------------------------
@@ -616,6 +693,7 @@ export class WorldHost {
   dispose() {
     if (!this.disposed) {
       for (const t of [this.meshes, this.textures, this.materials, this.requests]) t.releaseAll();
+      this.notifyGpu('reset');
     }
     this.disposed = true;
   }
@@ -840,8 +918,13 @@ export class WorldHost {
   /** @param {number} enable */
   opPointerLock(enable) {
     if (enable !== 0 && enable !== 1) fail(S.INVALID_ARGUMENT);
-    this.pointerLocked = enable === 1;
-    return S.SUCCESS;
+    let s = S.SUCCESS;
+    if (this.pointerLockAdapter) {
+      s = this.pointerLockAdapter(enable === 1);
+      if (s !== S.SUCCESS && s !== S.CAPABILITY_DENIED && s !== S.RESOURCE_UNAVAILABLE) s = S.RESOURCE_UNAVAILABLE;
+    }
+    if (s === S.SUCCESS) this.pointerLocked = enable === 1;
+    return s;
   }
 
   /** @param {Guest} g @param {number} ptr @param {number} len */
@@ -874,6 +957,7 @@ export class WorldHost {
     validateMesh(d);
     const h = this.meshes.insert(d);
     g.putU32(out, h);
+    this.notifyGpu('createMesh', h, d);
     return S.SUCCESS;
   }
 
@@ -887,6 +971,7 @@ export class WorldHost {
     if (le.u32(d, 20) !== 0 || want !== d.length) fail(S.INVALID_ARGUMENT);
     const handle = this.textures.insert(d);
     g.putU32(out, handle);
+    this.notifyGpu('createTexture', handle, d);
     return S.SUCCESS;
   }
 
@@ -898,6 +983,7 @@ export class WorldHost {
     if (tex !== 0) this.textures.get(tex);
     const handle = this.materials.insert(d);
     g.putU32(out, handle);
+    this.notifyGpu('createMaterial', handle, d);
     return S.SUCCESS;
   }
 
@@ -910,6 +996,7 @@ export class WorldHost {
       case H.FAMILY_MATERIAL: this.materials.remove(h); break;
       default: fail(S.STALE_HANDLE);
     }
+    this.notifyGpu('destroy', h);
     return S.SUCCESS;
   }
 
@@ -917,7 +1004,10 @@ export class WorldHost {
   opGpuSubmit(g, ptr, len) {
     const r = g.range(ptr, len, R.RENDER_PACKET.align);
     const packet = g.copy(r);
-    this.packets.push(this.validatePacket(packet));
+    const rec = this.validatePacket(packet);
+    this.packets.push(rec);
+    if (this.packets.length > this.packetHistory) this.packets.splice(0, this.packets.length - this.packetHistory);
+    this.notifyGpu('submit', rec.bytes);
     return S.SUCCESS;
   }
 
