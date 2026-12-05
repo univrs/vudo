@@ -401,19 +401,39 @@ export function frameUniforms(p, opts = {}) {
   return out;
 }
 
+/** Eye position (camera-sector-relative metres) of a rigid view matrix: -R^T t. @param {ArrayLike<number>} v */
+export function viewEye(v) {
+  return [0, 1, 2].map((k) => -(v[4 * k] * v[12] + v[4 * k + 1] * v[13] + v[4 * k + 2] * v[14]));
+}
+
 /**
- * Index of the packet item at camera-sector-relative position `rel`
- * (metres), or -1. Used to put the selection highlight on the item the
- * InspectorFrame record describes; the tolerance covers f32 rounding of
- * the item translation.
- * @param {Packet} p @param {number[]} rel
+ * Index of the packet item drawn for the point at camera-sector-relative
+ * position `rel` (metres), or -1. Puts the selection highlight on the item
+ * an InspectorFrame record describes.
+ *
+ * Matching is by direction from the eye, not by position: a guest may draw
+ * far bodies distance-compressed (the orrery moves a point at eye distance
+ * d > R to R(1 + ln(d/R)) along the same ray), which keeps the ray but not
+ * the depth. An item qualifies if it lies on the record's ray within
+ * `tolAngle` radians and no farther than the record itself.
+ * @param {Packet} p @param {number[]} rel @param {{eye?: number[], tolAngle?: number}} [o]
+ * @returns {number}
  */
-export function matchItem(p, rel) {
-  let best = -1, bestD = Infinity;
-  const tol = 1e-3 + 2e-6 * Math.hypot(rel[0], rel[1], rel[2]);
+export function matchItem(p, rel, o = {}) {
+  const eye = o.eye ?? viewEye(p.view);
+  const r = [rel[0] - eye[0], rel[1] - eye[1], rel[2] - eye[2]];
+  const dr = Math.hypot(r[0], r[1], r[2]);
+  const tol = o.tolAngle ?? 1e-5;
+  let best = -1, bestA = Infinity;
   p.items.forEach((it, i) => {
-    const d = Math.hypot(it.translation[0] - rel[0], it.translation[1] - rel[1], it.translation[2] - rel[2]);
-    if (d < bestD) { bestD = d; best = i; }
+    const v = [it.translation[0] - eye[0], it.translation[1] - eye[1], it.translation[2] - eye[2]];
+    const dv = Math.hypot(v[0], v[1], v[2]);
+    if (dr < 1e-6 || dv < 1e-6) { if (Math.abs(dv - dr) < 1e-3 && bestA > 0) { bestA = 0; best = i; } return; }
+    if (dv > dr * (1 + 1e-6) + 1e-3) return;
+    // angle between the rays (stable for tiny angles)
+    const cx = r[1] * v[2] - r[2] * v[1], cy = r[2] * v[0] - r[0] * v[2], cz = r[0] * v[1] - r[1] * v[0];
+    const a = Math.atan2(Math.hypot(cx, cy, cz), r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+    if (a < bestA) { bestA = a; best = i; }
   });
-  return bestD <= tol ? best : -1;
+  return bestA <= tol + 2e-3 / Math.max(dr, 1e-6) ? best : -1;
 }

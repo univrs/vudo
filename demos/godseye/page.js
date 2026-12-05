@@ -10,7 +10,7 @@ import { attachBrowserIO } from '../_shared/browser-io.js';
 import { decodePacket, matchItem } from '../_shared/gpu-common.js';
 import { sha256, hex } from '../_shared/sha256.js';
 import { SpiritRun, replayHeadless, cloneLog } from '../_shared/spirit-run.js';
-import { parseInspectorFrame, relToSector, deltaM, parentChain, entityKey, kindName, fmtM, KINDS, INSPECTOR, Q16 } from '../_shared/inspector.js';
+import { parseInspectorFrame, interpolateFrame, relToSector, deltaM, parentChain, entityKey, kindName, fmtM, KINDS, INSPECTOR, Q16 } from '../_shared/inspector.js';
 import { Overlay, Trails, kindStyle } from '../_shared/overlay.js';
 import { Timeline, travelTo, missingTravelExports } from '../_shared/timeline.js';
 import { GUESTS, DEFAULT_GUEST } from './guests.js';
@@ -145,6 +145,7 @@ async function travelTo_(target) {
     travel = { run: tr, host: th, vcil, target: t, playing: false, result: null };
     io.setHost(th);
     trails.clear();
+    prevFrame = null;
     log(`time travel: live paused at tick ${run.worldTick()}; travel instance restores snapshots and replays the VCIL log (${vcil.length} B)`);
   }
   const r = travelTo(travel.run, timeline, travel.vcil, t);
@@ -160,6 +161,7 @@ function returnLive() {
   if (backend) host.setGpuBackend(backend); // ... so re-announce the live resources
   io.setHost(host);
   trails.clear();
+  prevFrame = null;
   log(`returned to live at tick ${run.worldTick()} (${timeline.verdicts.filter((v) => v.ok).length}/${timeline.verdicts.length} travels deterministic)`);
   travel = null;
   tlUi();
@@ -172,6 +174,8 @@ let selected = null;
 let hover = null;
 /** @type {import('../_shared/inspector.js').InspectorFrame|null} */
 let frame = null;
+/** The committed frame at frame.tick - 1, when seen: overlays interpolate like the renderer. @type {typeof frame} */
+let prevFrame = null;
 let focusStatus = '';
 /** @param {string|null} key */
 function select(key) {
@@ -232,17 +236,24 @@ function frameLoop(/** @type {number} */ now) {
   }
   const t1 = performance.now();
   const b = r.inspect();
+  const last = frame;
   try { frame = b ? parseInspectorFrame(b) : null; inspectError = null; } catch (e) { frame = null; inspectError = /** @type {Error} */ (e).message; }
+  if (!frame || !last) prevFrame = null;
+  else if (frame.tick === last.tick + 1n) prevFrame = last;
+  else if (frame.tick !== last.tick) prevFrame = null; // 2+ ticks this frame (or a restore): tick - 1 unseen
   if (frame) trails.observe(frame);
   const t2 = performance.now();
   packet = backend?.pending ?? null;
+  // What the renderer drew: tick - 1 -> tick at the packet's alpha (guests may
+  // also distance-compress far bodies along the eye ray; markers keep the ray).
+  const drawn = packet && frame ? interpolateFrame(prevFrame, frame, packet.alpha) : frame;
   let hl = -1;
-  if (packet && frame && selected && frame.byKey.has(selected)) {
-    hl = matchItem(packet, relToSector(/** @type {any} */ (frame.byKey.get(selected)).pos, packet.cameraSector));
+  if (packet && drawn && selected && drawn.byKey.has(selected)) {
+    hl = matchItem(packet, relToSector(/** @type {any} */ (drawn.byKey.get(selected)).pos, packet.cameraSector), { tolAngle: 1e-3 });
   }
   backend?.present({ highlight: hl });
   const t3 = performance.now();
-  if (packet && frame) overlay.draw({ packet, frame, trails, selected, hover, show });
+  if (packet && drawn) overlay.draw({ packet, frame: drawn, trails, selected, hover, show });
   else overlay.clear();
   const t4 = performance.now();
   const k = 0.1;
@@ -284,7 +295,7 @@ function hud() {
   const pr = overlay.stats.precision;
   const ph = $('h-prec');
   if (pr && packet && pr.visible) {
-    ph.innerHTML = `<span class="${pr.held ? 'held' : 'over'}">${pr.held ? 'f32 budget held' : 'f32 budget EXCEEDED'}</span> · ≤${pr.relPx < 0.01 ? pr.relPx.toExponential(1) : pr.relPx.toFixed(2)} px · naive global f32 ${pr.naivePx < 0.5 ? '<0.5' : pr.naivePx.toFixed(0)} px (±${fmtM(pr.naiveM)})`;
+    ph.innerHTML = `<span class="${pr.held ? 'held' : 'over'}">${pr.held ? 'f32 budget held' : 'f32 budget EXCEEDED'}</span> · ≤${pr.relPx < 0.01 ? pr.relPx.toExponential(1) : pr.relPx.toFixed(2)} px · naive global f32 ${pr.naivePx < 0.5 ? '<0.5' : pr.naivePx.toFixed(0)} px (±${fmtM(pr.naiveM)})${pr.near ? ` · ≤${fmtM(pr.nearM)} for ${pr.near} within 4 km of the eye` : ''}${pr.visible > pr.near ? ` · ${pr.visible - pr.near} farther: direction only` : ''}`;
   } else ph.textContent = '-';
   const st = STATE_NAME[activeHost().capabilityState('world.render')];
   const name = backend ? backend.name : 'none';

@@ -57,3 +57,75 @@ export function godseyeScript(o = {}) {
   s[520].dt_us = 400_000; // hitch: §3.5 clamp + at most 4 catch-up steps
   return s;
 }
+
+// ---------------------------------------------------------------------------
+// The orrery's normative session: a line-for-line port of `script(look)` in
+// univrs-dol worlds/host/native/tests/spirit_orrery.rs. With look = 0 its
+// final hash at tick 739 is the dol golden (script_state_hash.hex).
+// look > 0 adds presentation-only activity (wheel, God view, pitch drags,
+// yaw drags while standing, set_focus, inspect) that must not change the
+// hash. Each step may also call tick() after frame() (extraTick).
+// ---------------------------------------------------------------------------
+
+const SHIFT = 0xe1;
+/** Orrery entity ids (index, generation): genesis order ground, avatar, star. */
+export const ORRERY = Object.freeze({ GROUND: [0, 0], AVATAR: [1, 0], STAR: [2, 0], FRAMES: 700, FINAL_TICK: 739, ENTITIES: 1064, DRAWN: 1025 });
+
+/**
+ * @param {number} [look]
+ * @returns {(Step & {extraTick?: boolean, inspect?: boolean})[]}
+ */
+export function orreryScript(look = 0) {
+  const dts = [16_667, 16_666, 8_000, 33_334, 16_667, 25_000, 4_000];
+  const { STAR, AVATAR } = ORRERY;
+  return Array.from({ length: ORRERY.FRAMES }, (_, i) => {
+    /** @type {Ev[]} */
+    const events = [];
+    /** @type {any} */
+    const step = { dt_us: i === 333 ? 300_000 : dts[i % dts.length], events, extraTick: i % 50 === 49 };
+    const key = (/** @type {number} */ kind, /** @type {number} */ code) => events.push(ev(kind, code));
+    if (i === 10) key(1, KEY.W);
+    else if (i === 90) key(2, KEY.W);
+    else if (i === 99) events.push(ev(3, 0, 400, 300));
+    else if (i === 100) events.push(ev(4, 0));
+    else if (i >= 101 && i <= 120) events.push(ev(3, 0, 400 + 10 * (i - 100), 300));
+    else if (i === 121) events.push(ev(5, 0));
+    else if (i === 130) { key(1, SHIFT); key(1, KEY.W); }
+    else if (i === 220) key(1, KEY.D);
+    else if (i === 300) { key(2, KEY.W); key(2, KEY.D); key(2, SHIFT); }
+    else if (i >= 310 && i <= 360) events.push(ev(6, 0, 0, 20_000));
+    else if (i === 370) { key(1, KEY.G); key(2, KEY.G); }
+    else if (i === 399) events.push(ev(3, 0, 300, 300));
+    else if (i === 400) events.push(ev(4, 2));
+    else if (i >= 401 && i <= 420) events.push(ev(3, 0, 300 - 15 * (i - 400), 300));
+    else if (i === 421) events.push(ev(5, 2));
+    else if (i === 430) { key(1, KEY.F); key(2, KEY.F); }
+    else if (i >= 440 && i <= 470) events.push(ev(6, 0, 0, -40_000));
+    else if (i === 480) key(1, KEY.A);
+    else if (i === 560) { key(2, KEY.A); key(1, KEY.S); }
+    else if (i === 600) events.push(ev(7, 0)); // focus lost: releases S
+    if (look > 0) {
+      const k = look;
+      // Presentation-only calls run before the step's frame(), as in the dol test.
+      if (i % 17 === 3) events.push(ev(6, 0, 0, 1000 * (k - 2)));
+      if (i % 97 === 11) key(1, KEY.G);
+      if (i % 25 === 0) step.inspect = true;
+      if (i === 50) step.focus = STAR;
+      else if (i === 60) step.focus = [0xffffffff, 0];
+      else if (i === 65) step.focus = AVATAR;
+      else if (i === 150) events.push(ev(4, 0));
+      else if (i >= 151 && i <= 160) events.push(ev(3, 0, 600, 300 + k * (i - 150)));
+      else if (i === 161) events.push(ev(5, 0));
+      else if (i === 320) events.push(ev(4, 0));
+      else if (i === 321) events.push(ev(3, 0, 600 + 37 * k, 300));
+      else if (i === 322) events.push(ev(3, 0, 600, 300));
+      else if (i === 323) events.push(ev(5, 0));
+      else if (i === 620) events.push(ev(4, 0));
+      else if (i >= 621 && i <= 660) events.push(ev(3, 0, 300 + 9 * k * (i - 620), 200 + (i % 7)));
+      else if (i === 661) events.push(ev(5, 0));
+      else if (i === 670) step.focus = STAR;
+      if (step.focus || step.inspect) step.camera = true;
+    }
+    return step;
+  });
+}

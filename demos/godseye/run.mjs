@@ -16,7 +16,8 @@
 //   * overlay math: BigInt sector deltas are exact at 1e9 m+, every
 //     InspectorFrame entity lands on its RenderPacket item, grid steps;
 //   * instanced batching groups by (mesh, material) and keeps every item;
-//   * for a vendored real guest, the final hash equals the dol golden.
+//   * for a vendored real guest, the final hash equals the dol golden and
+//     its InspectorFrame at the golden tick hashes to the dol digest.
 // Exits non-zero on any failure and writes last-run.json.
 //
 //   node demos/godseye/run.mjs [--guest <id>]
@@ -27,14 +28,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SpiritRun, replayHeadless, logEventCount } from '../_shared/spirit-run.js';
 import { Timeline, travelTo, missingTravelExports } from '../_shared/timeline.js';
-import { parseInspectorFrame, deltaM, relToSector, entityKey, parentChain, INSPECTOR, INVISIBLE_KINDS, Q16 } from '../_shared/inspector.js';
+import { parseInspectorFrame, interpolateFrame, deltaM, relToSector, entityKey, parentChain, INSPECTOR, INVISIBLE_KINDS, Q16 } from '../_shared/inspector.js';
 import { overlayCamera, project, gridStep, scaleBar, precisionBudget, floorDiv, Trails } from '../_shared/overlay.js';
-import { decodePacket, decodeMesh, buildBatches, frameUniforms, matchItem, meshRadius, perspectivePlanes, INSTANCE_FLOATS, FRAME_FLOATS } from '../_shared/gpu-common.js';
+import { decodePacket, decodeMesh, buildBatches, frameUniforms, matchItem, viewEye, meshRadius, perspectivePlanes, INSTANCE_FLOATS, FRAME_FLOATS } from '../_shared/gpu-common.js';
 import { WorldHost, CapabilityPolicy, ManualClock, defaultConfig, STATUS } from '../_shared/vudo-host.js';
 import { checkVendored } from '../_shared/vendor-check.mjs';
 import { sha256, hex } from '../_shared/sha256.js';
 import { GUESTS, DEFAULT_GUEST } from './guests.js';
-import { godseyeScript } from './scripts.js';
+import { godseyeScript, orreryScript, ORRERY, KEY } from './scripts.js';
 
 const S = STATUS;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -155,15 +156,18 @@ const rng = (s) => () => ((s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79
 
 for (const guest of only) {
   const P = `[${guest.id}]`;
+  const isOrrery = guest.script === 'orrery';
+  /** The guest's normative scripted session. */
+  const baseScript = () => (isOrrery ? orreryScript(0) : godseyeScript());
   const bytes = new Uint8Array(readFileSync(join(here, guest.path)));
   console.log(`\n${P} ${guest.path} sha256 ${hex(sha256(bytes))} (${bytes.length} bytes)${guest.stand_in ? ', DEV STAND-IN' : ''}`);
 
   /**
    * Runs the scripted session.
-   * @param {{render?: (f:number) => 'granted'|'denied'|'unavailable', script?: any, inspectEvery?: boolean, timeline?: Timeline, onFrame?: (f:number, run:SpiritRun) => void, focusSpam?: boolean}} [v]
+   * @param {{render?: (f:number) => 'granted'|'denied'|'unavailable', script?: any, inspectEvery?: boolean, timeline?: Timeline, onFrame?: (f:number, run:SpiritRun) => void, beforeFrame?: (f:number, run:SpiritRun) => void, focusSpam?: boolean}} [v]
    */
   const scenario = async (v = {}) => {
-    const steps = v.script ?? godseyeScript();
+    const steps = v.script ?? baseScript();
     const clock = new ManualClock();
     const host = new WorldHost(new CapabilityPolicy('granted'), defaultConfig({ clock }));
     const run = await SpiritRun.create(bytes, { host });
@@ -179,38 +183,70 @@ for (const guest of only) {
     /** @type {number[]} */ const renderStatuses = [];
     /** @type {number[]} */ const focusStatuses = [];
     let inspected = 0;
+    /** @type {number[]} */ const tickStatuses = [];
     steps.forEach((/** @type {any} */ st, /** @type {number} */ f) => {
       clock.advance(st.dt_us);
       applyRender(f);
       for (const e of st.events) host.pushInput({ ...e });
       if (st.focus) focusStatuses.push(run.setFocus(st.focus[0], st.focus[1]));
+      if (st.inspect) { const b = run.inspect(); if (b) { parseInspectorFrame(b); inspected++; } }
       if (v.focusSpam && f % 7 === 0) focusStatuses.push(run.setFocus((f * 13) % 40, 1));
+      v.beforeFrame?.(f, run);
       frameStatuses.push(run.frame());
       renderStatuses.push(run.renderStatus());
       if (v.inspectEvery) { const b = run.inspect(); if (b) { parseInspectorFrame(b); inspected++; } }
       v.timeline?.observe(run);
-      v.onFrame?.(f, run);
+      v.onFrame?.(f, run); // sees the state the frame's packet was built from
+      if (st.extraTick) { tickStatuses.push(run.tick()); v.timeline?.observe(run); }
     });
-    return { run, host, hash: run.stateHash(), tick: run.worldTick(), initStatus, frameStatuses, renderStatuses, focusStatuses, inspected, steps };
+    return { run, host, hash: run.stateHash(), tick: run.worldTick(), initStatus, frameStatuses, renderStatuses, tickStatuses, focusStatuses, inspected, steps };
   };
 
   const tl = new Timeline({ every: 60 });
-  /** @type {{f:number, tick:number, packet:any, frame:any}[]} */
+  /** @type {{f:number, tick:number, packet:any, frame:any, prev:any, drawn:any}[]} */
   const samples = [];
+  // Sample near these frames: at the first frame whose packet interpolates
+  // between two committed ticks we saw (a frame that ran 2+ ticks hides tick - 1).
+  const SAMPLE = [5, 100, 290, 330, 380, 420, 460, 505, 610];
+  /** committed frames seen around each sample (by tick), for interpolation */
+  const seen = new Map();
+  let next = 0;
+  const near = (/** @type {number} */ f) => next < SAMPLE.length && f >= SAMPLE[next] - 3;
+  const look = (/** @type {SpiritRun} */ run) => {
+    const b = run.inspect();
+    const fr = b ? parseInspectorFrame(b) : null;
+    if (fr) seen.set(fr.tick, fr);
+    return fr;
+  };
   const A = await scenario({
     timeline: tl,
+    // inspect() is presentation-only (checked below), so sampling never perturbs the run
+    beforeFrame: (f, run) => { if (near(f)) look(run); },
     onFrame: (f, run) => {
-      if ([5, 100, 290, 330, 420, 460, 505, 610].includes(f)) {
-        const b = run.inspect();
-        samples.push({ f, tick: run.worldTick(), packet: decodePacket(run.host.submittedPackets().at(-1)?.bytes ?? new Uint8Array()), frame: b ? parseInspectorFrame(b) : null });
-      }
+      if (!near(f)) return;
+      const frame = look(run);
+      if (f < SAMPLE[next] || !frame) return;
+      const prev = seen.get(frame.tick - 1n) ?? null;
+      if (!prev && f < SAMPLE[next] + 12) return;
+      const packet = decodePacket(run.host.submittedPackets().at(-1)?.bytes ?? new Uint8Array());
+      // what the renderer drew: committed tick - 1 -> tick at the packet's alpha
+      samples.push({ f, tick: run.worldTick(), packet, frame, prev, drawn: interpolateFrame(prev, frame, packet.alpha) });
+      next++;
+      seen.clear();
     },
   });
   const FR = A.steps.length;
   const missing = missingTravelExports(A.run);
   check(`${P} exports the P5 contract`, missing.length === 0 && ['set_focus', 'inspect', 'inspect_ptr', 'render_status'].every((n) => A.run.has(n)), missing.length ? `missing ${missing.join(', ')}` : 'core + persistence + replay + presentation');
-  check(`${P} init and every frame() succeed`, A.initStatus === 0 && A.frameStatuses.every((s) => s === 0), `init ${A.initStatus}, ${FR} frames`);
-  check(`${P} guest-owned §3.5 loop: hitch clamped, catch-up <= 4`, A.tick >= FR - 25 && A.tick <= FR + 4, `world_tick ${A.tick} after ${FR} frame() (one 400 ms hitch)`);
+  check(`${P} init and every frame() / tick() succeed`, A.initStatus === 0 && A.frameStatuses.every((s) => s === 0) && A.tickStatuses.every((s) => s === 0), `init ${A.initStatus}, ${FR} frames, ${A.tickStatuses.length} extra tick() calls`);
+  {
+    // §3.5: at most floor(clamped elapsed / 16.667 ms) ticks from frame() (the
+    // 250 ms clamp and the catch-up limit only ever drop ticks), plus tick() calls.
+    const clamped = A.steps.reduce((n, /** @type {any} */ st) => n + Math.min(st.dt_us, 250_000), 0);
+    const most = Math.floor((clamped * 60) / 1e6) + A.tickStatuses.length;
+    const hitch = Math.max(...A.steps.map((/** @type {any} */ st) => st.dt_us));
+    check(`${P} guest-owned §3.5 loop: hitch clamped, catch-up <= 4`, A.tick <= most && A.tick >= most - 25, `world_tick ${A.tick} after ${FR} frame() (one ${hitch / 1000} ms hitch); clamp bound ${most}`);
+  }
 
   // Packets
   const packets = A.host.submittedPackets();
@@ -230,7 +266,7 @@ for (const guest of only) {
 
   // InspectorFrame vs packet, and overlay alignment
   {
-    let okFrames = 0, matched = 0, total = 0, worst = 0, indep = true;
+    let okFrames = 0, matched = 0, total = 0, worst = 0, indep = true, interp = 0, compressed = 0;
     for (const s of samples) {
       if (!s.frame) continue;
       const fr = s.frame;
@@ -245,34 +281,46 @@ for (const guest of only) {
         }
       }
       if (fr.tick === BigInt(s.tick) && fr.records.length > 0) okFrames++;
-      for (const r of fr.records) {
+      if (s.prev) interp++;
+      const eye = viewEye(s.packet.view);
+      for (const r of s.drawn.records) {
         if (INVISIBLE_KINDS.has(r.kind)) continue; // pivots and tilts are never drawn
         total++;
         const rel = relToSector(r.pos, s.packet.cameraSector);
-        const i = matchItem(s.packet, rel);
+        const i = matchItem(s.packet, rel, { eye });
         if (i >= 0) {
           matched++;
           const t = s.packet.items[i].translation;
-          worst = Math.max(worst, Math.hypot(t[0] - rel[0], t[1] - rel[1], t[2] - rel[2]) / Math.max(1, Math.hypot(...rel)));
+          const a = [rel[0] - eye[0], rel[1] - eye[1], rel[2] - eye[2]], b = [t[0] - eye[0], t[1] - eye[1], t[2] - eye[2]];
+          const da = Math.hypot(...a), db = Math.hypot(...b);
+          worst = Math.max(worst, Math.acos(Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (da * db || 1))));
+          if (db < da * (1 - 1e-6) - 1e-3) compressed++;
         }
       }
     }
     check(`${P} inspect(): frames parse, tick matches world_tick`, okFrames === samples.length && indep, `${okFrames}/${samples.length} sampled frames, independent DataView decode agrees`);
-    check(`${P} overlay alignment: every entity lands on its packet item`, matched === total && total > 0, `${matched}/${total} records matched, worst relative error ${worst.toExponential(2)} (f32 bound 6e-8)`);
-    const s0 = samples.find((s) => s.f === 330) ?? samples[0];
+    check(`${P} overlay alignment: every entity lands on its packet item`, matched === total && total > 0 && interp > 0,
+      `${matched}/${total} records on their item's ray (worst ${worst.toExponential(2)} rad), ${compressed} drawn distance-compressed, ${interp}/${samples.length} samples interpolated at the packet alpha`);
+    const s0 = samples[0];
     if (s0?.frame) {
-      const cam = overlayCamera(s0.packet, 1280, 720);
-      let onScreen = 0, sameAsItem = 0;
-      for (const r of s0.frame.records) {
-        if (INVISIBLE_KINDS.has(r.kind)) continue;
-        const rel = relToSector(r.pos, s0.packet.cameraSector);
-        const a = project(cam, rel);
-        const i = matchItem(s0.packet, rel);
-        const b = i >= 0 ? project(cam, s0.packet.items[i].translation) : null;
-        if (a && a.x >= 0 && a.x <= 1280 && a.y >= 0 && a.y <= 720) onScreen++;
-        if (a && b && Math.hypot(a.x - b.x, a.y - b.y) < 0.5) sameAsItem++;
+      let onScreen = 0, sameAsItem = 0, worstPx = 0;
+      for (const sm of samples) {
+        const cam = overlayCamera(sm.packet, 1280, 720);
+        const eye = viewEye(sm.packet.view);
+        for (const r of sm.drawn.records) {
+          if (INVISIBLE_KINDS.has(r.kind)) continue;
+          const rel = relToSector(r.pos, sm.packet.cameraSector);
+          const a = project(cam, rel);
+          if (!a || a.x < 0 || a.x > 1280 || a.y < 0 || a.y > 720) continue;
+          onScreen++;
+          const i = matchItem(sm.packet, rel, { eye });
+          const b = i >= 0 ? project(cam, sm.packet.items[i].translation) : null;
+          const d = b ? Math.hypot(a.x - b.x, a.y - b.y) : Infinity;
+          worstPx = Math.max(worstPx, d);
+          if (d < 0.5) sameAsItem++;
+        }
       }
-      check(`${P} overlay: markers project within 0.5 px of the geometry`, sameAsItem >= onScreen && onScreen > 0, `${onScreen} on screen in god view (frame 330), ${sameAsItem} within 0.5 px`);
+      check(`${P} overlay: markers project within 0.5 px of the geometry`, sameAsItem === onScreen && onScreen > 0, `${sameAsItem}/${onScreen} on-screen markers over ${samples.length} views, worst ${worstPx.toExponential(2)} px`);
       const budgets = samples.filter((s) => s.frame).map((s) => ({ f: s.f, b: precisionBudget(overlayCamera(s.packet, 1280, 720), s.frame) }));
       const worst = budgets.reduce((a, b) => (b.b.relPx > a.b.relPx ? b : a));
       const near = budgets.reduce((a, b) => (b.b.naivePx > a.b.naivePx ? b : a));
@@ -330,11 +378,31 @@ for (const guest of only) {
     check(`${P} negative: set_focus rejects unknown / stale ids`, st[0] < 0 && st[1] < 0, `statuses ${st.join(' ')}`);
   }
 
-  const NC = await scenario({ script: godseyeScript({ cameraAfterMove: false }) });
-  const XC = await scenario({ script: godseyeScript({ extraCamera: true }), inspectEvery: true, focusSpam: true });
-  check(`${P} camera-only input after movement never changes the hash`, NC.hash === A.hash && NC.tick === A.tick, `without camera input ${short(NC.hash)} == ${short(A.hash)}`);
-  check(`${P} extra camera input + inspect/set_focus every frame: same hash`, XC.hash === A.hash && XC.inspected === FR, `${XC.inspected} inspect() calls, ${XC.focusStatuses.length} set_focus calls`);
-  const NM = await scenario({ script: godseyeScript().map((s, f) => (f < 310 ? { ...s, events: s.events.filter((e) => e.kind !== 1 && e.kind !== 2) } : s)) });
+  const sameLog = (/** @type {SpiritRun} */ a, /** @type {SpiritRun} */ b) => Buffer.compare(Buffer.from(/** @type {Uint8Array} */ (a.kernelLog())), Buffer.from(/** @type {Uint8Array} */ (b.kernelLog()))) === 0;
+  if (isOrrery) {
+    // dol o06: wheel, God view, pitch drags while walking, yaw drags while
+    // standing, set_focus and inspect never change the hash or the log.
+    for (const look of [1, 2, 3]) {
+      const L = await scenario({ script: orreryScript(look) });
+      const view = (/** @type {any} */ r) => Array.from(decodePacket(r.host.submittedPackets()[640].bytes).view);
+      const moved = view(L).some((x, k) => x !== view(A)[k]);
+      check(`${P} camera look variant ${look}: same hash and VCIL log`, L.hash === A.hash && sameLog(L.run, A.run) && moved && L.focusStatuses.every((s) => s === 0),
+        `${L.inspected} inspect(), ${L.focusStatuses.length} set_focus, view at frame 640 ${moved ? 'differs' : 'SAME'}`);
+      L.run.dispose();
+    }
+    // Contract: the camera heading is quantized into the logged Move, so yaw
+    // while walking does steer. Dropping the orbit at frames 99..121 changes it.
+    const NO = await scenario({ script: orreryScript(0).map((st, f) => (f >= 99 && f <= 121 ? { ...st, events: [] } : st)) });
+    check(`${P} control: yaw before walking steers the logged Move`, NO.hash !== A.hash && NO.tick === A.tick, `without the orbit ${short(NO.hash)}`);
+    NO.run.dispose();
+  } else {
+    const NC = await scenario({ script: godseyeScript({ cameraAfterMove: false }) });
+    const XC = await scenario({ script: godseyeScript({ extraCamera: true }), inspectEvery: true, focusSpam: true });
+    check(`${P} camera-only input after movement never changes the hash`, NC.hash === A.hash && NC.tick === A.tick, `without camera input ${short(NC.hash)} == ${short(A.hash)}`);
+    check(`${P} extra camera input + inspect/set_focus every frame: same hash`, XC.hash === A.hash && XC.inspected === FR, `${XC.inspected} inspect() calls, ${XC.focusStatuses.length} set_focus calls`);
+  }
+  const MOVE = new Set([KEY.W, KEY.A, KEY.S, KEY.D]);
+  const NM = await scenario({ script: baseScript().map((s) => ({ ...s, events: s.events.filter((e) => !((e.kind === 1 || e.kind === 2) && MOVE.has(e.code))) })) });
   check(`${P} negative: removing WASD changes the hash`, NM.hash !== A.hash, `without movement ${short(NM.hash)}`);
 
   // §11.2
@@ -408,13 +476,19 @@ for (const guest of only) {
     check(`${P} time travel: scrubbing forward continues the replay`, fwd.ok === true && fwd.from === here, `from ${here} by ${fwd.ticks} ticks`);
     // tamper: flip one movement record after the first snapshot
     const tampered = liveVcil.slice();
-    const tt = Math.min(A.tick - 5, (tl.snapshots[2]?.tick ?? 150) + 3);
+    // first non-`none` record after the third snapshot (a real command to corrupt)
+    const lv = new DataView(liveVcil.buffer, liveVcil.byteOffset, liveVcil.byteLength);
+    let tt = Math.min(A.tick - 5, (tl.snapshots[2]?.tick ?? 150) + 3);
+    for (let t = tt; t < A.tick - 5; t++) if (lv.getUint16(48 + 32 * (t - 1) + 8, true) !== 0) { tt = t; break; }
     const recAt = 48 + 32 * (tt - 1);
-    new DataView(tampered.buffer).setInt32(recAt + 20, new DataView(tampered.buffer).getInt32(recAt + 20, true) + 4096, true);
+    const tdv = new DataView(tampered.buffer);
+    // VCIL v2 move (kind 3): turn the heading a quarter; else nudge vector.x.
+    if (tdv.getUint16(recAt + 8, true) === 3) tdv.setUint16(recAt + 10, (tdv.getUint16(recAt + 10, true) + 16384) & 0xffff, true);
+    else tdv.setInt32(recAt + 20, tdv.getInt32(recAt + 20, true) + 4096, true);
     const tv = await SpiritRun.create(bytes); tv.init();
     const target = observed.find((t) => t > tt + 2) ?? A.tick;
     const bad = travelTo(tv, tl, tampered, target);
-    check(`${P} negative: travel over a tampered VCIL record is a mismatch`, bad.ok === false, `record for tick ${tt} nudged; reached ${short(bad.hash)} vs recorded ${short(bad.recorded ?? '')} at ${target}`);
+    check(`${P} negative: travel over a tampered VCIL record is a mismatch`, bad.ok === false, `record for tick ${tt} (kind ${lv.getUint16(48 + 32 * (tt - 1) + 8, true)}) altered; reached ${short(bad.hash)} vs recorded ${short(bad.recorded ?? '')} at ${target}`);
     travel.dispose(); tv.dispose();
   }
 
@@ -428,7 +502,35 @@ for (const guest of only) {
   } else {
     console.log(`SKIP  ${P} golden: the dev stand-in has no dol golden`);
   }
-  perGuest[guest.id] = { path: guest.path, sha256: hex(sha256(bytes)), stand_in: !!guest.stand_in, frames: FR, ticks: A.tick, items, live_hash: A.hash, replay_hash: R.hash, render_denied_hash: B.hash, snapshots: tl.snapshots.length, golden };
+  /** @type {{file:string, expected:string, actual:string}|null} */
+  let inspectorGolden = null;
+  if (guest.inspectorGolden) {
+    // dol o07: W+D held from tick 1, 120 ticks with the initial camera, star focused.
+    const clock = new ManualClock();
+    const host = new WorldHost(new CapabilityPolicy('granted'), defaultConfig({ clock }));
+    const o = await SpiritRun.create(bytes, { host });
+    o.init();
+    host.pushInput({ kind: 1, modifiers: 0, code: KEY.W, x: 0, y: 0 });
+    host.pushInput({ kind: 1, modifiers: 0, code: KEY.D, x: 0, y: 0 });
+    let st = o.tick();
+    while (st === 0 && o.worldTick() < guest.inspectorGolden.tick) st = o.tick();
+    const fs = [o.setFocus(ORRERY.STAR[0], ORRERY.STAR[1]), o.setFocus(ORRERY.STAR[0], 7)];
+    const h0 = o.stateHash();
+    const b = /** @type {Uint8Array} */ (o.inspect());
+    const f = parseInspectorFrame(b);
+    const byKind = [0, 0, 0, 0, 0, 0, 0, 0];
+    for (const r of f.records) byKind[r.kind]++;
+    const star = f.records[2];
+    const expected = readFileSync(join(here, guest.inspectorGolden.file), 'utf8').trim();
+    const actual = hex(sha256(b));
+    inspectorGolden = { file: guest.inspectorGolden.file, expected, actual };
+    check(`${P} InspectorFrame @ ${guest.inspectorGolden.tick}: layout, kinds, FOCUS flag`, f.tick === BigInt(guest.inspectorGolden.tick) && f.records.length === ORRERY.ENTITIES && byKind.join() === '0,1,8,14,1000,1,1,39'
+      && f.records.slice(0, 3).map((r) => r.kind).join() === '6,5,1' && star.parent === INSPECTOR.ROOT && (star.flags & 3) === 3 && fs[0] === 0 && fs[1] < 0 && o.stateHash() === h0,
+      `${b.length} B, kinds [${byKind.join(', ')}], star flags ${star.flags}, set_focus ${fs.join('/')}`);
+    check(`${P} golden ${guest.inspectorGolden.file}`, actual === expected, actual === expected ? `sha256 ${actual}` : `got ${actual}, want ${expected}`);
+    o.dispose();
+  }
+  perGuest[guest.id] = { path: guest.path, sha256: hex(sha256(bytes)), stand_in: !!guest.stand_in, frames: FR, ticks: A.tick, items, live_hash: A.hash, replay_hash: R.hash, render_denied_hash: B.hash, snapshots: tl.snapshots.length, golden, inspector_golden: inspectorGolden };
 }
 
 const failed = checks.filter((c) => !c.ok);

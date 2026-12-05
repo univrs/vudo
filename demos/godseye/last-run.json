@@ -1,8 +1,31 @@
 {
   "runner": "demos/godseye/run.mjs",
   "node": "v22.22.0",
-  "default_guest": "dev",
+  "default_guest": "orrery",
   "guests": {
+    "orrery": {
+      "path": "vendor/orrery.wasm",
+      "sha256": "7d11088b6238abba483c269dc4b3d184f750ef4ef6cd5ef6f73128add19c5a1f",
+      "stand_in": false,
+      "frames": 700,
+      "ticks": 739,
+      "items": 1025,
+      "live_hash": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
+      "replay_hash": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
+      "render_denied_hash": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
+      "snapshots": 13,
+      "golden": {
+        "file": "vendor/script_state_hash.hex",
+        "expected": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
+        "actual": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
+        "tick": 739
+      },
+      "inspector_golden": {
+        "file": "vendor/inspector_frame_t121_sha256.hex",
+        "expected": "ed15bd85d5dbc3fed367a2f0b8f2951550224a396122be746ff28f18d19ecdd1",
+        "actual": "ed15bd85d5dbc3fed367a2f0b8f2951550224a396122be746ff28f18d19ecdd1"
+      }
+    },
     "dev": {
       "path": "dev-guest/orrery-dev.wasm",
       "sha256": "70d302328c6a158a4435f044af128986fa4e1ef2860abab1d98b4cd113034706",
@@ -14,14 +37,50 @@
       "replay_hash": "0865bae9fbf221e37d6bbb72da197156f1bceae8018a5bb85d76aa6d59c4ceb2",
       "render_denied_hash": "0865bae9fbf221e37d6bbb72da197156f1bceae8018a5bb85d76aa6d59c4ceb2",
       "snapshots": 11,
-      "golden": null
+      "golden": null,
+      "inspector_golden": null
     }
   },
-  "golden": null,
-  "passed": 41,
-  "total": 41,
+  "golden": {
+    "file": "vendor/script_state_hash.hex",
+    "expected": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
+    "actual": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
+    "tick": 739
+  },
+  "passed": 83,
+  "total": 83,
   "ok": true,
   "checks": [
+    {
+      "name": "drift vendor/orrery.wasm",
+      "ok": true,
+      "detail": "sha256 7d11088b6238abba483c269dc4b3d184f750ef4ef6cd5ef6f73128add19c5a1f"
+    },
+    {
+      "name": "drift univrs-dol:worlds/spirits/orrery/orrery.wasm",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/script_state_hash.hex",
+      "ok": true,
+      "detail": "sha256 3385cfbb9a66e084f8d445503bb5d58f22169d013fcfeacbaf67802211c92aa7"
+    },
+    {
+      "name": "drift univrs-dol:worlds/conformance/spirit_orrery/script_state_hash.hex",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/inspector_frame_t121_sha256.hex",
+      "ok": true,
+      "detail": "sha256 713febc0ddb6a1539ec86d3db19213239823d2a9e61d30b1386854d112d93910"
+    },
+    {
+      "name": "drift univrs-dol:worlds/conformance/spirit_orrery/inspector_frame_t121_sha256.hex",
+      "ok": true,
+      "detail": "matches lock"
+    },
     {
       "name": "dev guest .wasm rebuilt from src/ is identical",
       "ok": true,
@@ -73,19 +132,199 @@
       "detail": "100000 m = 81.0 px"
     },
     {
+      "name": "[orrery] exports the P5 contract",
+      "ok": true,
+      "detail": "core + persistence + replay + presentation"
+    },
+    {
+      "name": "[orrery] init and every frame() / tick() succeed",
+      "ok": true,
+      "detail": "init 0, 700 frames, 14 extra tick() calls"
+    },
+    {
+      "name": "[orrery] guest-owned §3.5 loop: hitch clamped, catch-up <= 4",
+      "ok": true,
+      "detail": "world_tick 739 after 700 frame() (one 300 ms hitch); clamp bound 750"
+    },
+    {
+      "name": "[orrery] render allowed: one valid packet per frame",
+      "ok": true,
+      "detail": "700 packets accepted by host_gpu_submit"
+    },
+    {
+      "name": "[orrery] packets: frame_id up, unit quats, perspective [0,1]",
+      "ok": true,
+      "detail": "700/700, up to 1025 items, 1 point + 1 directional lights"
+    },
+    {
+      "name": "[orrery] inspect(): frames parse, tick matches world_tick",
+      "ok": true,
+      "detail": "9/9 sampled frames, independent DataView decode agrees"
+    },
+    {
+      "name": "[orrery] overlay alignment: every entity lands on its packet item",
+      "ok": true,
+      "detail": "9225/9225 records on their item's ray (worst 2.16e-5 rad), 6138 drawn distance-compressed, 9/9 samples interpolated at the packet alpha"
+    },
+    {
+      "name": "[orrery] overlay: markers project within 0.5 px of the geometry",
+      "ok": true,
+      "detail": "3810/3810 on-screen markers over 9 views, worst 1.35e-2 px"
+    },
+    {
+      "name": "[orrery] overlay: f32 error budget held at every sampled zoom",
+      "ok": true,
+      "detail": "worst 2.11e-2 px (frame 610); at frame 462 naive global f32 would be 3 px (0.0 m), camera-relative 2.10e-2 px"
+    },
+    {
+      "name": "[orrery] overlay: trails recorded for planets, moons, avatar",
+      "ok": true,
+      "detail": "23 trails"
+    },
+    {
+      "name": "[orrery] renderer: 1025 items -> one instanced draw per (mesh, material)",
+      "ok": true,
+      "detail": "6 batches + 1 sky draw, CPU batching 0.40 ms/frame"
+    },
+    {
+      "name": "[orrery] renderer: point light inside a body -> self-lit; one highlight",
+      "ok": true,
+      "detail": "1 emissive, 1 highlighted"
+    },
+    {
+      "name": "[orrery] renderer: frame uniforms (lights, log depth, sky)",
+      "ok": true,
+      "detail": "1 dir, 1 point, log-depth coef 6.512e-2"
+    },
+    {
+      "name": "[orrery] set_focus + inspect + frame() x40 (no clock) leave the hash",
+      "ok": true,
+      "detail": "fdeb673ff4f1989a"
+    },
+    {
+      "name": "[orrery] negative: set_focus rejects unknown / stale ids",
+      "ok": true,
+      "detail": "statuses -10 -10"
+    },
+    {
+      "name": "[orrery] camera look variant 1: same hash and VCIL log",
+      "ok": true,
+      "detail": "28 inspect(), 4 set_focus, view at frame 640 differs"
+    },
+    {
+      "name": "[orrery] camera look variant 2: same hash and VCIL log",
+      "ok": true,
+      "detail": "28 inspect(), 4 set_focus, view at frame 640 differs"
+    },
+    {
+      "name": "[orrery] camera look variant 3: same hash and VCIL log",
+      "ok": true,
+      "detail": "28 inspect(), 4 set_focus, view at frame 640 differs"
+    },
+    {
+      "name": "[orrery] control: yaw before walking steers the logged Move",
+      "ok": true,
+      "detail": "without the orbit 4d3250c3385a634d"
+    },
+    {
+      "name": "[orrery] negative: removing WASD changes the hash",
+      "ok": true,
+      "detail": "without movement 7ad1f7e3691dd3b7"
+    },
+    {
+      "name": "[orrery] render denied: no packets, no resources",
+      "ok": true,
+      "detail": "render_status -1"
+    },
+    {
+      "name": "[orrery] render denied hash == render allowed hash",
+      "ok": true,
+      "detail": "fdeb673ff4f1989a @ tick 739"
+    },
+    {
+      "name": "[orrery] render unavailable hash == render allowed hash",
+      "ok": true,
+      "detail": "fdeb673ff4f1989a"
+    },
+    {
+      "name": "[orrery] render toggled live hash == render allowed hash",
+      "ok": true,
+      "detail": "200 frames refused"
+    },
+    {
+      "name": "[orrery] host-results replay headless == live hash",
+      "ok": true,
+      "detail": "739 ticks, 144 events, 2464.2 ms"
+    },
+    {
+      "name": "[orrery] guest VCIL replay (set_replay + tick) == live hash",
+      "ok": true,
+      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2201.1 ms"
+    },
+    {
+      "name": "[orrery] snapshot + restore in place + continue == uninterrupted",
+      "ok": true,
+      "detail": "restored at tick 251, final fdeb673ff4f1989a"
+    },
+    {
+      "name": "[orrery] restore into a dirty instance + replay == uninterrupted",
+      "ok": true,
+      "detail": "restore 0, hash at 251 equal, final fdeb673ff4f1989a"
+    },
+    {
+      "name": "[orrery] negative: corrupted snapshot rejected, state kept",
+      "ok": true,
+      "detail": "restore -> -2"
+    },
+    {
+      "name": "[orrery] negative: truncated snapshot rejected",
+      "ok": true,
+      "detail": "restore -> -2"
+    },
+    {
+      "name": "[orrery] time travel: restore + set_replay reproduce recorded hashes",
+      "ok": true,
+      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 246 ticks replayed in 782.6 ms"
+    },
+    {
+      "name": "[orrery] time travel: scrubbing forward continues the replay",
+      "ok": true,
+      "detail": "from 61 by 5 ticks"
+    },
+    {
+      "name": "[orrery] negative: travel over a tampered VCIL record is a mismatch",
+      "ok": true,
+      "detail": "record for tick 137 (kind 3) altered; reached 6d3669831661211c vs recorded 718d99aa6bd4c4b0 at 140"
+    },
+    {
+      "name": "[orrery] golden vendor/script_state_hash.hex",
+      "ok": true,
+      "detail": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325 @ tick 739"
+    },
+    {
+      "name": "[orrery] InspectorFrame @ 121: layout, kinds, FOCUS flag",
+      "ok": true,
+      "detail": "85184 B, kinds [0, 1, 8, 14, 1000, 1, 1, 39], star flags 3, set_focus 0/-10"
+    },
+    {
+      "name": "[orrery] golden vendor/inspector_frame_t121_sha256.hex",
+      "ok": true,
+      "detail": "sha256 ed15bd85d5dbc3fed367a2f0b8f2951550224a396122be746ff28f18d19ecdd1"
+    },
+    {
       "name": "[dev] exports the P5 contract",
       "ok": true,
       "detail": "core + persistence + replay + presentation"
     },
     {
-      "name": "[dev] init and every frame() succeed",
+      "name": "[dev] init and every frame() / tick() succeed",
       "ok": true,
-      "detail": "init 0, 620 frames"
+      "detail": "init 0, 620 frames, 0 extra tick() calls"
     },
     {
       "name": "[dev] guest-owned §3.5 loop: hitch clamped, catch-up <= 4",
       "ok": true,
-      "detail": "world_tick 622 after 620 frame() (one 400 ms hitch)"
+      "detail": "world_tick 622 after 620 frame() (one 400 ms hitch); clamp bound 634"
     },
     {
       "name": "[dev] render allowed: one valid packet per frame",
@@ -100,17 +339,17 @@
     {
       "name": "[dev] inspect(): frames parse, tick matches world_tick",
       "ok": true,
-      "detail": "8/8 sampled frames, independent DataView decode agrees"
+      "detail": "9/9 sampled frames, independent DataView decode agrees"
     },
     {
       "name": "[dev] overlay alignment: every entity lands on its packet item",
       "ok": true,
-      "detail": "8080/8080 records matched, worst relative error 5.67e-8 (f32 bound 6e-8)"
+      "detail": "9090/9090 records on their item's ray (worst 4.94e-8 rad), 0 drawn distance-compressed, 9/9 samples interpolated at the packet alpha"
     },
     {
       "name": "[dev] overlay: markers project within 0.5 px of the geometry",
       "ok": true,
-      "detail": "1010 on screen in god view (frame 330), 1010 within 0.5 px"
+      "detail": "4769/4769 on-screen markers over 9 views, worst 5.03e-5 px"
     },
     {
       "name": "[dev] overlay: f32 error budget held at every sampled zoom",
@@ -185,12 +424,12 @@
     {
       "name": "[dev] host-results replay headless == live hash",
       "ok": true,
-      "detail": "622 ticks, 94 events, 225.1 ms"
+      "detail": "622 ticks, 94 events, 226.0 ms"
     },
     {
       "name": "[dev] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 3.1 ms"
+      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 2.7 ms"
     },
     {
       "name": "[dev] snapshot + restore in place + continue == uninterrupted",
@@ -215,7 +454,7 @@
     {
       "name": "[dev] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 1.2 ms"
+      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 1.3 ms"
     },
     {
       "name": "[dev] time travel: scrubbing forward continues the replay",
@@ -225,7 +464,7 @@
     {
       "name": "[dev] negative: travel over a tampered VCIL record is a mismatch",
       "ok": true,
-      "detail": "record for tick 123 nudged; reached 5ca1439a26a0e7a6 vs recorded 57ae26e22a4d3612 at 126"
+      "detail": "record for tick 123 (kind 2) altered; reached 5ca1439a26a0e7a6 vs recorded 57ae26e22a4d3612 at 126"
     }
   ]
 }

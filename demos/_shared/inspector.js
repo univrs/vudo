@@ -162,9 +162,43 @@ export const q16 = (q) => (q / Q16).toFixed(5);
  */
 export function fmtM(m) {
   const a = Math.abs(m);
+  if (a < 0.01) return `${(m * 1000).toPrecision(2)} mm`;
   if (a < 1) return `${(m * 100).toFixed(1)} cm`;
   if (a < 1e3) return `${m.toFixed(a < 10 ? 2 : 1)} m`;
   if (a < 1e6) return `${(m / 1e3).toFixed(a < 1e4 ? 2 : 1)} km`;
   if (a < 1e9) return `${(m / 1e6).toFixed(a < 1e7 ? 2 : 1)} Mm`;
   return `${(m / 1e9).toFixed(2)} Gm`;
+}
+
+/**
+ * The frame the renderer draws between two committed ticks: positions of
+ * `cur` interpolated from `prev` (tick - 1) with the RenderPacket's
+ * interpolation alpha, as the guest does for its items. Integer first: the
+ * Q16.16 delta is exact, only `round(delta * alpha)` is a float step, and
+ * the result is renormalized into (sector, local in [-512, 512) m). Without
+ * a `prev` at tick - 1 (or for a record new in `cur`) `cur` is returned as
+ * is. Rotation and scale stay at `cur` (overlays use only positions).
+ * @param {InspectorFrame|null} prev @param {InspectorFrame} cur @param {number} alpha
+ * @returns {InspectorFrame}
+ */
+export function interpolateFrame(prev, cur, alpha) {
+  if (!prev || prev.tick + 1n !== cur.tick || !(alpha >= 0 && alpha < 1)) return cur;
+  const EDGE = 67108864n, HALF = 33554432n; // 1024 m and 512 m in Q16.16
+  const records = cur.records.map((r) => {
+    const p = prev.byKey.get(entityKey(r.index, r.generation));
+    if (!p) return r;
+    const sector = [0n, 0n, 0n], local = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const a = p.pos.sector[k] * EDGE + BigInt(p.pos.local[k]);
+      const d = r.pos.sector[k] * EDGE + BigInt(r.pos.local[k]) - a;
+      const raw = a + BigInt(Math.round(Number(d) * alpha));
+      const s = raw + HALF >= 0n ? (raw + HALF) / EDGE : -((-(raw + HALF) + EDGE - 1n) / EDGE);
+      sector[k] = s;
+      local[k] = Number(raw - s * EDGE);
+    }
+    return { ...r, pos: { sector, local } };
+  });
+  const byKey = new Map();
+  for (const r of records) byKey.set(entityKey(r.index, r.generation), r);
+  return { tick: cur.tick, camera: cur.camera, records, byKey };
 }

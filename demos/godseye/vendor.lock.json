@@ -1,0 +1,23 @@
+{
+  "source_repo": "univrs-dol",
+  "source_branch": "feat/p5-spatial",
+  "source_commit": "ced66238ec7b6f8f488aa331693aa0165294964a",
+  "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
+  "files": [
+    {
+      "vendored": "vendor/orrery.wasm",
+      "source": "worlds/spirits/orrery/orrery.wasm",
+      "sha256": "7d11088b6238abba483c269dc4b3d184f750ef4ef6cd5ef6f73128add19c5a1f"
+    },
+    {
+      "vendored": "vendor/script_state_hash.hex",
+      "source": "worlds/conformance/spirit_orrery/script_state_hash.hex",
+      "sha256": "3385cfbb9a66e084f8d445503bb5d58f22169d013fcfeacbaf67802211c92aa7"
+    },
+    {
+      "vendored": "vendor/inspector_frame_t121_sha256.hex",
+      "source": "worlds/conformance/spirit_orrery/inspector_frame_t121_sha256.hex",
+      "sha256": "713febc0ddb6a1539ec86d3db19213239823d2a9e61d30b1386854d112d93910"
+    }
+  ]
+}

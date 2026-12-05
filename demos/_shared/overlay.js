@@ -110,6 +110,9 @@ export function scaleBar(mpp, maxPx = 150) {
   return { metres: m, px: m / mpp };
 }
 
+/** Eye distance (m) within which positions are expected true to scale. */
+export const NEAR_M = 4096;
+
 /**
  * f32 error budget for the visible entities: the worst on-screen error, in
  * px, of the camera-relative float coordinates the GPU gets, next to what a
@@ -118,7 +121,7 @@ export function scaleBar(mpp, maxPx = 150) {
  * @param {OverlayCamera} c @param {import('./inspector.js').InspectorFrame} f
  */
 export function precisionBudget(c, f) {
-  let rel = 0, naive = 0, relM = 0, naiveM = 0, n = 0;
+  let rel = 0, naive = 0, relM = 0, naiveM = 0, n = 0, near = 0, nearM = 0;
   for (const r of f.records) {
     if (INVISIBLE_KINDS.has(r.kind)) continue;
     const q = relToSector(r.pos, c.sector);
@@ -130,8 +133,12 @@ export function precisionBudget(c, f) {
     const g = Math.hypot(...r.pos.sector.map((v, k) => Number(v) * SECTOR_M + r.pos.local[k] / Q16)) * 2 ** -24;
     if (a * pxPerM > rel) { rel = a * pxPerM; relM = a; }
     if (g * pxPerM > naive) { naive = g * pxPerM; naiveM = g; }
+    // Within NEAR_M of the eye a guest can draw true to scale (the orrery
+    // does, with f32 error < 1 mm); farther bodies may be distance-compressed,
+    // which keeps only their direction, so only the px error applies there.
+    if (Math.hypot(q[0] - c.eye[0], q[1] - c.eye[1], q[2] - c.eye[2]) <= NEAR_M) { near++; nearM = Math.max(nearM, a); }
   }
-  return { relPx: rel, relM, naivePx: naive, naiveM, held: rel < 0.5, visible: n };
+  return { relPx: rel, relM, naivePx: naive, naiveM, held: rel < 0.5, visible: n, near, nearM };
 }
 
 /** Per-entity ring buffer of past positions relative to the parent. */

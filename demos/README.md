@@ -62,13 +62,31 @@ Vendored files are never re-blessed here. A drift failure means re-vendor on pur
 
 ## The God's Eye demo (P5)
 
-- **Guests.** `godseye/dev-guest/orrery-dev.wasm` is a DEV STAND-IN written in Rust (`dev-guest/src`, built by `dev-guest/build.sh`, checked for drift by the runner when cargo is present). It implements the orrery export contract below with a star, 4 planets out to 9.6·10⁸ m, 3 moons, a ground patch with an avatar, and 1000 asteroids, so the page could be built before the DOL orrery Spirit existed. The page shows a red "DEV stand-in guest" badge while it runs. When univrs-dol `worlds/spirits/orrery/orrery.wasm` lands it is vendored under `godseye/vendor/` with its golden and becomes the default; the stand-in stays selectable with `?guest=dev`.
+- **Guests.** `godseye/vendor/orrery.wasm` is the DOL orrery Spirit (univrs-dol `worlds/spirits/orrery`, vendored with `vendor.lock.json`) and the default: 1,064 entities (a star, 8 planets out to 1.3·10⁹ m, 14 moons, 1000 asteroids, a ground patch with an avatar, and 39 invisible frame pivots). `godseye/dev-guest/orrery-dev.wasm` is a DEV STAND-IN written in Rust (`dev-guest/src`, built by `dev-guest/build.sh`, checked for drift by the runner when cargo is present). It let the page be built before the Spirit existed and stays selectable with `?guest=dev`, under a neutral "DEV stand-in guest" badge.
+- **Controls (orrery).** W/A/S/D walk relative to the camera's quantized heading, Shift runs, the wheel zooms 1 m to 10¹⁰ m, a primary drag orbits, a secondary drag pans across sectors, F follows the avatar, G toggles the God view. The heading is part of the logged `Move` command, so yawing *while walking* changes the hash by design; every other camera input (wheel, pitch, pan, F, G, yaw while standing), `set_focus` and `inspect` never does.
 - **Loop.** Guest-owned (vudo-world-v1.toml world.core.v1 notes): the page calls `frame()` once per `requestAnimationFrame` and the guest runs the §3.5 accumulator from `host_time_monotonic_us`.
 - **Per frame.** `frame()`; then `inspect()` for the InspectorFrame of the same tick; the selection highlight is matched to its packet item; `present()`; the overlays draw from the packet camera and the InspectorFrame; the timeline records the hash.
-- **Precision readout.** For every on-screen entity the HUD computes the worst on-screen error of the camera-relative f32 coordinates the GPU gets (|p|·2⁻²⁴ converted to px at its depth) and what a naive global f32 position would cost. Next to the avatar, 2·10⁸ m from the origin, the naive error is hundreds of pixels; the camera-relative one stays far below a pixel.
+- **Interpolation and distance compression.** The InspectorFrame holds committed positions, but the packet draws the state interpolated from tick − 1 with its `interpolation_alpha`. When the page saw tick − 1 (the frame ran one tick or none), `interpolateFrame(prev, frame, alpha)` repeats the guest's interpolation in integers so markers sit on the geometry; after a frame that ran two or more ticks it falls back to the committed positions for that frame. The orrery also draws bodies farther than R = max(1 km, 8 × zoom distance) from the eye at R(1 + ln(d/R)) along the same ray. Projected markers are unaffected because the ray is kept. `matchItem` therefore matches records to items by direction from the eye, not by position.
+- **Precision readout.** For every on-screen entity the HUD computes the worst on-screen error of the camera-relative f32 coordinates the GPU gets (|p|·2⁻²⁴ converted to px at its depth) and what a naive global f32 position would cost. It also gives the worst metre error among bodies within 4 km of the eye, which the orrery draws true to scale (f32 error under 1 mm). Bodies farther away may be distance-compressed, so only their direction, and hence the px figure, applies.
 - **Time travel.** Every 120 ticks the page calls `snapshot()` and keeps the bytes; after every live frame it records the guest's state hash for the tick it observed (a frame may commit up to 4 ticks; unobserved ticks have no recorded hash and scrub targets snap to observed ones). Clicking the strip pauses the live instance and drives a second instance on a frozen manual clock: `restore(len)` of the nearest snapshot, `set_replay(len)` of the live VCIL log, `tick()` up to the target. The badge is green ("deterministic") when the reached hash equals the recorded one and red ("mismatch") otherwise. "Return to live" disposes the travel instance, re-announces the live resources to the renderer and resumes.
 - **Replay headless.** Runs both the host-results replay (`replayHeadless`, as on the cube page) and the guest's own VCIL replay from init, and compares both with the live hash.
-- **Runner.** `godseye/run.mjs` checks InspectorFrame parsing (synthetic frames with i64 extremes, a cycle, malformed frames), the overlay math (BigInt deltas exact past 2^53 m, grid steps, every InspectorFrame entity landing within f32 rounding of its packet item, markers within 0.5 px), instanced batching, packet validity, render denied/unavailable/toggled hashes, both replays, snapshot/restore/continue (in place and into a dirty instance), time travel at seeded random ticks, and negative oracles: removing WASD changes the hash, a tampered VCIL record is a mismatch, corrupted and truncated snapshots are rejected, `set_focus` rejects unknown and stale ids.
+- **Runner.** `godseye/run.mjs` runs every guest. For the orrery, `scripts.js` ports `script(look)` from univrs-dol `worlds/host/native/tests/spirit_orrery.rs`: 700 frames, extra `tick()` calls and a 300 ms hitch. The final hash must equal `vendor/script_state_hash.hex` at tick 739, and the InspectorFrame after the o07 session must hash to `vendor/inspector_frame_t121_sha256.hex`. Both goldens are reproduced on this browser host.
+
+  The runner also checks:
+  - InspectorFrame parsing: synthetic frames with i64 extremes, a cycle, and malformed frames.
+  - Overlay math: BigInt deltas stay exact past 2^53 m, and grid steps adapt. Every drawable entity, interpolated at the packet alpha, lies on its packet item's ray, and markers land within 0.5 px of the geometry.
+  - Instanced batching and packet validity.
+  - Render denied, unavailable and toggled all give the same hash.
+  - Both replays, and snapshot/restore/continue in place and into a dirty instance.
+  - Time travel at seeded random ticks.
+  - The look variants: wheel, God view, pitch, yaw while standing, `set_focus` and `inspect` leave the hash and the VCIL log unchanged.
+
+  Negative oracles:
+  - Dropping the orbit before the run changes the hash: the heading is part of the logged command.
+  - Removing WASD changes the hash.
+  - A tampered VCIL record is a mismatch.
+  - Corrupted and truncated snapshots are rejected.
+  - `set_focus` rejects unknown and stale ids.
 
 ### World Spirits: the export contract and how to plug in
 
@@ -92,12 +110,17 @@ To add a world page:
 
 1. Create the run with `SpiritRun.create(bytes, {host})` from `_shared/spirit-run.js`. Check `missingTravelExports(run)` from `_shared/timeline.js`: time travel is offered only when nothing is missing.
 2. Make the backend deferred and set the look: `backend.setDeferred(true)`, `backend.setLook({background: 'space'})`.
-3. Each `requestAnimationFrame`: `run.frame()`; `timeline.observe(run)`; `frame = parseInspectorFrame(run.inspect())`; `trails.observe(frame)`; `backend.present({highlight: matchItem(backend.pending, relToSector(selected.pos, backend.pending.cameraSector))})`; `overlay.draw({packet: backend.pending, frame, trails, selected, hover, show})`.
+3. Each `requestAnimationFrame`:
+   - `run.frame()`, then `timeline.observe(run)`.
+   - `frame = parseInspectorFrame(run.inspect())`, then `trails.observe(frame)`.
+   - Keep the previous frame if it is at tick − 1, and compute `drawn = interpolateFrame(prev, frame, backend.pending.alpha)`.
+   - `backend.present({highlight: matchItem(backend.pending, relToSector(drawn.byKey.get(selected).pos, backend.pending.cameraSector))})`.
+   - `overlay.draw({packet: backend.pending, frame: drawn, trails, selected, hover, show})`.
 4. Selection: `overlay.pick(x, y)` on a click, then `run.setFocus(index, generation)`. The inspector panel needs only the InspectorFrame (`parentChain`, `deltaM`, `kindName`).
 5. Time travel: `travelTo(travelRun, timeline, run.kernelLog(), tick)` on a second instance with a `ManualClock` that never advances, so its `frame()` presents without ticking.
 6. Copy `godseye/run.mjs` sections 2 to 4 for the runner; they only use the export contract.
 
-Kinds are 1 star, 2 planet, 3 moon, 4 asteroid, 5 avatar, 6 ground and 7 frame (orbit pivots and tilts, never drawn). Unknown kinds keep their number and get a neutral style.
+Kinds are 1 star, 2 planet, 3 moon, 4 asteroid, 5 avatar, 6 ground and 7 frame (orbit pivots and tilts, never drawn). Kind 0 is a body without a spatial component. Unknown kinds keep their number and get a neutral style. The Spirit side, meaning how to write a world Spirit on the shared runtime, is described in univrs-dol `worlds/spirits/runtime/README.md`.
 
 ## Rendering backends (P4, P5)
 
