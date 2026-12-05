@@ -1,0 +1,149 @@
+{
+  "runner": "demos/world-kernel/run.mjs",
+  "target": "wasm32-unknown-unknown (Track A kernel via shim)",
+  "wasm_sha256": "bef74f00c50936762ecec46739f356512cc3538627c21e53c5128509204c29d7",
+  "node": "v22.22.0",
+  "golden_ms": 31,
+  "passed": 21,
+  "total": 21,
+  "ok": true,
+  "checks": [
+    {
+      "name": "drift vendor/world_hash/empty_world.hex",
+      "ok": true,
+      "detail": "sha256 c2fca37aa0399e442ecbcfe4517b64c2ad47431a84192341843c1ee4ac186b56"
+    },
+    {
+      "name": "drift univrs-dol:worlds/conformance/world_hash/empty_world.hex",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/world_hash/manifest_world_id.hex",
+      "ok": true,
+      "detail": "sha256 3de964d07c879b16edb2117b1c4cde7c17279071d623897b67c62dcdb3efa1f9"
+    },
+    {
+      "name": "drift univrs-dol:worlds/conformance/world_hash/manifest_world_id.hex",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/world_hash/small_world.hex",
+      "ok": true,
+      "detail": "sha256 dbcc90be97ec09baa0d52ab1bd1c642a9e2500ef75b8301a2909c144b8f90134"
+    },
+    {
+      "name": "drift univrs-dol:worlds/conformance/world_hash/small_world.hex",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/world_hash/ten_thousand_ticks.hex",
+      "ok": true,
+      "detail": "sha256 a8fdfadac694b10793254ec21615bddfc8211f327c1244e97373676b939255dd"
+    },
+    {
+      "name": "drift univrs-dol:worlds/conformance/world_hash/ten_thousand_ticks.hex",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/world_snapshot/small_world.hex",
+      "ok": true,
+      "detail": "sha256 6fc15f54ba0171d44ba253944af7722f5243e73bab1e86efe3a364d6652dce15"
+    },
+    {
+      "name": "drift univrs-dol:worlds/conformance/world_snapshot/small_world.hex",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "golden manifest_world_id",
+      "ok": true,
+      "detail": "df2cc91523f86386b0b44cd5fb3e085cb6c20ac9b6bf60fcb7824644c5d3b56a"
+    },
+    {
+      "name": "golden empty_world",
+      "ok": true,
+      "detail": "268bbe2d441ca61d55ccdb60da42e6dd519f60b7a947b343c7bbdd723e0005f7"
+    },
+    {
+      "name": "golden ten_thousand_ticks",
+      "ok": true,
+      "detail": "15a3b3a61b2f0285c7bcba126e22bbe0cdbc88080e1833e02baeffc5cc36d46c"
+    },
+    {
+      "name": "golden small_world",
+      "ok": true,
+      "detail": "65b51635658b5c9d26b07e4f4e3ebda52af49d02b07049e075362fe00018336e"
+    },
+    {
+      "name": "golden small_world_snapshot",
+      "ok": true,
+      "detail": "5657534e010000000000000000000000df2cc91523f86386b0b44cd5fb3e085c"
+    },
+    {
+      "name": "appendix_a one committed tick",
+      "ok": true,
+      "detail": "tick 1 hash 0fb0afa6452f48866fd8f3e6e00594f9f28bdeec20d78b5f0e300f661175b326"
+    },
+    {
+      "name": "appendix_a tick changes hash",
+      "ok": true,
+      "detail": "tick0 81fae817ade7f3b9 tick1 0fb0afa6452f4886"
+    },
+    {
+      "name": "appendix_a restore same hash",
+      "ok": true,
+      "detail": "236-byte snapshot restored"
+    },
+    {
+      "name": "appendix_a 1-bit flips rejected",
+      "ok": true,
+      "detail": "5/5 flips rejected, state unchanged"
+    },
+    {
+      "name": "appendix_a flip in hash -> error",
+      "ok": true,
+      "detail": "restore: HashMismatch"
+    },
+    {
+      "name": "10k snapshot restores to golden",
+      "ok": true,
+      "detail": "restored 308 bytes"
+    }
+  ],
+  "golden": [
+    {
+      "name": "manifest_world_id",
+      "golden": "df2cc91523f86386b0b44cd5fb3e085cb6c20ac9b6bf60fcb7824644c5d3b56a",
+      "actual": "df2cc91523f86386b0b44cd5fb3e085cb6c20ac9b6bf60fcb7824644c5d3b56a",
+      "match": true
+    },
+    {
+      "name": "empty_world",
+      "golden": "268bbe2d441ca61d55ccdb60da42e6dd519f60b7a947b343c7bbdd723e0005f7",
+      "actual": "268bbe2d441ca61d55ccdb60da42e6dd519f60b7a947b343c7bbdd723e0005f7",
+      "match": true
+    },
+    {
+      "name": "ten_thousand_ticks",
+      "golden": "15a3b3a61b2f0285c7bcba126e22bbe0cdbc88080e1833e02baeffc5cc36d46c",
+      "actual": "15a3b3a61b2f0285c7bcba126e22bbe0cdbc88080e1833e02baeffc5cc36d46c",
+      "match": true
+    },
+    {
+      "name": "small_world",
+      "golden": "65b51635658b5c9d26b07e4f4e3ebda52af49d02b07049e075362fe00018336e",
+      "actual": "65b51635658b5c9d26b07e4f4e3ebda52af49d02b07049e075362fe00018336e",
+      "match": true
+    },
+    {
+      "name": "small_world_snapshot",
+      "golden": "5657534e010000000000000000000000df2cc91523f86386b0b44cd5fb3e085cb6c20ac9b6bf60fcb7824644c5d3b56afb49346aab5fe1c6e0c7f5abe0dbcbede4b434c2df5c7db9e0dc437b1ec94695b65e6a819b9c5b6e49818746c326e06d13da97049a487cc4e36218313bcb492f040000000000000001000000010000000100000000000000e8543378f83a4f2b0000000000fcffff000000000000000003000000020000000000000000000000010000008405040000d80900000000000202010000f0ffff0000000001000000010000000000000000000000000000000000000000000000000000000000000002000000000000000100000017065c0000d8350000009fffe101feff00f0000000c0000065b51635658b5c9d26b07e4f4e3ebda52af49d02b07049e075362fe00018336e",
+      "actual": "5657534e010000000000000000000000df2cc91523f86386b0b44cd5fb3e085cb6c20ac9b6bf60fcb7824644c5d3b56afb49346aab5fe1c6e0c7f5abe0dbcbede4b434c2df5c7db9e0dc437b1ec94695b65e6a819b9c5b6e49818746c326e06d13da97049a487cc4e36218313bcb492f040000000000000001000000010000000100000000000000e8543378f83a4f2b0000000000fcffff000000000000000003000000020000000000000000000000010000008405040000d80900000000000202010000f0ffff0000000001000000010000000000000000000000000000000000000000000000000000000000000002000000000000000100000017065c0000d8350000009fffe101feff00f0000000c0000065b51635658b5c9d26b07e4f4e3ebda52af49d02b07049e075362fe00018336e",
+      "match": true
+    }
+  ]
+}

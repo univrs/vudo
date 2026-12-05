@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>world-kernel · VUDO primitive Spirits</title>
+  <link rel="icon" href="https://shine.univrs.io/static/hero-sun-v2.webp">
+  <link rel="stylesheet" href="../_shared/soul.css">
+  <style>
+    .hash { font-family: var(--mono); font-size: 13px; color: var(--gold-bright); word-break: break-all; }
+    .big { font-family: var(--display); font-size: 34px; color: var(--gold); line-height: 1; }
+    .stat { display: flex; flex-direction: column; gap: 2px; min-width: 110px; }
+    .stat .k { font-family: var(--label); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+    .stats { display: flex; gap: 22px; flex-wrap: wrap; margin: 8px 0 12px; }
+    select { font-family: var(--serif); font-size: 15px; background: var(--bg-soft); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 5px 8px; }
+  </style>
+</head>
+<body>
+  <canvas id="mycelium-canvas" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="page">
+    <header class="topbar">
+      <img src="https://shine.univrs.io/static/hero-sun-v2.webp" alt="SunLion">
+      <div class="crumbs"><a href="../">VUDO demos</a> / world-kernel</div>
+      <div class="spacer"></div>
+      <button class="btn theme-toggle" type="button">Light</button>
+    </header>
+
+    <h1>World Kernel</h1>
+    <p class="lede">The Appendix A empty world, running in this browser: the Track A Rust kernel
+      (<code>univrs-dol/worlds/kernel</code>) compiled to <code>wasm32-unknown-unknown</code>.
+      Every hash below is computed here, by that code. RFC 0.2.2 §21.1, §21.5, Appendix A.</p>
+
+    <div class="grid two">
+      <section class="panel">
+        <h2>World <span id="world-badge" class="badge idle">not loaded</span></h2>
+        <div class="row">
+          <select id="scenario" aria-label="scenario">
+            <option value="0">Appendix A · empty (examples/empty)</option>
+            <option value="1">conformance.small · normative 10k script</option>
+          </select>
+          <button class="btn primary" id="init">Init</button>
+        </div>
+        <div class="row">
+          <button class="btn" data-tick="1">Tick 1</button>
+          <button class="btn" data-tick="60">Tick 60</button>
+          <button class="btn" data-tick="10000">Tick 10,000</button>
+          <button class="btn" id="play">Play 60 Hz</button>
+        </div>
+        <div class="stats">
+          <div class="stat"><span class="k">tick</span><span class="big" id="tick">-</span></div>
+          <div class="stat"><span class="k">live entities</span><span class="big" id="live">-</span></div>
+          <div class="stat"><span class="k">epoch</span><span class="big" id="epoch">-</span></div>
+          <div class="stat"><span class="k">failed ticks</span><span class="big" id="failures">-</span></div>
+        </div>
+        <dl class="kv">
+          <dt>state hash</dt><dd class="hash" id="hash">-</dd>
+          <dt>world id</dt><dd id="worldid">-</dd>
+          <dt>last tick</dt><dd id="lasttick">-</dd>
+        </dl>
+      </section>
+
+      <section class="panel">
+        <h2>Snapshot / restore <span id="snap-badge" class="badge idle">no snapshot</span></h2>
+        <div class="row">
+          <button class="btn" id="snapshot">Snapshot</button>
+          <button class="btn" id="restore">Restore</button>
+          <button class="btn" id="flip">Restore with 1-bit flip</button>
+        </div>
+        <dl class="kv">
+          <dt>snapshot</dt><dd id="snap-info">-</dd>
+          <dt>snapshot tick</dt><dd id="snap-tick">-</dd>
+          <dt>snapshot hash</dt><dd id="snap-hash">-</dd>
+          <dt>restore</dt><dd id="restore-result">-</dd>
+          <dt>bit flip</dt><dd id="flip-result">-</dd>
+        </dl>
+        <details style="margin-top:8px"><summary>snapshot bytes (hex)</summary><div class="log" id="snap-hex"></div></details>
+      </section>
+
+      <section class="panel">
+        <h2>Entities</h2>
+        <table class="data">
+          <thead><tr><th>id</th><th>position (m)</th><th>velocity (m/tick)</th></tr></thead>
+          <tbody id="entities"><tr><td colspan="3" class="muted">no world</td></tr></tbody>
+        </table>
+        <p class="muted" style="font-size:13px;margin-top:6px">Q16.16 fixed point from the kernel, shown as decimals.</p>
+      </section>
+
+      <section class="panel" style="grid-column: 1 / -1">
+        <h2>Conformance <span id="conf-badge" class="badge idle">pending</span></h2>
+        <p class="muted" style="font-size:14px;margin-bottom:6px">WASM-computed values vs the committed native goldens
+          (<code>worlds/conformance/world_hash/*.hex</code>, <code>world_snapshot/small_world.hex</code>), vendored with a SHA-256 lock.</p>
+        <table class="data fixed">
+          <thead><tr><th style="width:170px">golden</th><th>committed native value</th><th>browser (WASM)</th><th style="width:80px"></th></tr></thead>
+          <tbody id="conf"><tr><td colspan="4" class="muted">running...</td></tr></tbody>
+        </table>
+        <div class="row"><button class="btn" id="rerun">Re-run</button><span class="muted" id="conf-time"></span></div>
+      </section>
+    </div>
+
+    <section class="panel" style="margin-top:16px">
+      <h2>Log</h2>
+      <div class="log" id="log"></div>
+    </section>
+
+    <footer class="foot">
+      Module <code id="wasm-sha">world_kernel.wasm</code>. Headless check: <code>node demos/world-kernel/run.mjs</code>.
+      Rebuild: <code>demos/world-kernel/build.sh</code>.
+    </footer>
+  </main>
+
+  <script type="module">
+    import { initSoul } from '../_shared/soul.js';
+    import { WorldKernel, SCENARIO, conformance, toHex } from './kernel.js';
+    import { sha256, hex } from '../_shared/sha256.js';
+
+    initSoul();
+    const $ = (id) => document.getElementById(id);
+    const log = (msg, cls = '') => {
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = `${new Date().toISOString().slice(11, 23)}  ${msg}`;
+      $('log').prepend(line);
+    };
+    const badge = (el, cls, text) => { el.className = `badge ${cls}`; el.textContent = text; };
+    const q16 = (v) => (v / 65536).toFixed(4);
+
+    const wasm = new Uint8Array(await (await fetch('./world_kernel.wasm')).arrayBuffer());
+    $('wasm-sha').textContent = `world_kernel.wasm sha256 ${hex(sha256(wasm)).slice(0, 16)}... (${wasm.length} bytes)`;
+    const k = await WorldKernel.load(wasm);
+    let scenario = SCENARIO.APPENDIX_A;
+    let snap = null;
+    let playing = 0;
+
+    function render() {
+      $('tick').textContent = k.tickCount().toLocaleString();
+      $('live').textContent = k.liveCount();
+      $('epoch').textContent = k.epoch();
+      $('failures').textContent = k.failureCount();
+      $('hash').textContent = k.stateHash();
+      $('worldid').textContent = k.worldId();
+      const rows = k.entities().map((e) => `<tr><td class="mono">(${e.index}, ${e.generation})</td>` +
+        `<td class="mono">${e.position.map(q16).join(', ')}</td><td class="mono">${e.velocity.map(q16).join(', ')}</td></tr>`);
+      $('entities').innerHTML = rows.join('') || '<tr><td colspan="3" class="muted">no live entities</td></tr>';
+    }
+
+    function init() {
+      scenario = Number($('scenario').value);
+      k.init(scenario);
+      snap = null;
+      badge($('world-badge'), 'ok', scenario === 0 ? 'appendix a' : 'conformance.small');
+      badge($('snap-badge'), 'idle', 'no snapshot');
+      for (const id of ['snap-info', 'snap-tick', 'snap-hash', 'restore-result', 'flip-result', 'lasttick']) $(id).textContent = '-';
+      $('snap-hex').textContent = '';
+      log(`init scenario ${scenario}: tick 0 hash ${k.stateHash()}`);
+      render();
+    }
+
+    function tick(n) {
+      const t0 = performance.now();
+      const r = k.tick(n);
+      const ms = (performance.now() - t0).toFixed(1);
+      $('lasttick').textContent = r.error ? `${r.committed}/${n} committed; ${r.error}` : `${n} committed in ${ms} ms`;
+      if (n > 1 || r.error) log(`tick x${n}: ${r.committed} committed (${ms} ms)${r.error ? `; ${r.error}` : ''} -> ${k.stateHash().slice(0, 16)}`, r.error ? 'bad' : '');
+      render();
+      return r;
+    }
+
+    $('init').onclick = init;
+    $('scenario').onchange = init;
+    document.querySelectorAll('[data-tick]').forEach((b) => { b.onclick = () => tick(Number(b.dataset.tick)); });
+    $('play').onclick = () => {
+      if (playing) { cancelAnimationFrame(playing); playing = 0; $('play').textContent = 'Play 60 Hz'; return; }
+      $('play').textContent = 'Pause';
+      const step = () => { if (tick(1).error) { playing = 0; $('play').textContent = 'Play 60 Hz'; return; } playing = requestAnimationFrame(step); };
+      playing = requestAnimationFrame(step);
+    };
+
+    $('snapshot').onclick = () => {
+      snap = { bytes: k.snapshot(), tick: k.tickCount(), hash: k.stateHash() };
+      $('snap-info').textContent = `${snap.bytes.length} bytes, sha256 ${hex(sha256(snap.bytes)).slice(0, 32)}...`;
+      $('snap-tick').textContent = snap.tick;
+      $('snap-hash').textContent = snap.hash;
+      $('snap-hex').textContent = toHex(snap.bytes).replace(/(.{64})/g, '$1\n');
+      badge($('snap-badge'), 'ok', `tick ${snap.tick}`);
+      log(`snapshot at tick ${snap.tick}: ${snap.bytes.length} bytes`);
+    };
+
+    $('restore').onclick = () => {
+      if (!snap) return log('no snapshot taken', 'bad');
+      const r = k.restore(snap.bytes);
+      const same = r.ok && k.stateHash() === snap.hash;
+      $('restore-result').innerHTML = r.ok
+        ? `<span class="${same ? 'ok' : 'bad'}">${same ? 'restored; hash matches snapshot' : 'restored; HASH DIFFERS'}</span>`
+        : `<span class="bad">${r.error}</span>`;
+      log(`restore: ${r.ok ? `ok, tick ${k.tickCount()} hash ${k.stateHash().slice(0, 16)}` : r.error}`, same ? 'ok' : 'bad');
+      render();
+    };
+
+    $('flip').onclick = () => {
+      if (!snap) return log('no snapshot taken', 'bad');
+      const bad = snap.bytes.slice();
+      const bit = Math.floor(Math.random() * bad.length * 8);
+      bad[bit >> 3] ^= 1 << (bit & 7);
+      const before = k.stateHash();
+      const r = k.restore(bad);
+      const unchanged = k.stateHash() === before;
+      const rejected = !r.ok && unchanged;
+      $('flip-result').innerHTML = `<span class="${rejected ? 'ok' : 'bad'}">byte ${bit >> 3} bit ${bit & 7}: ` +
+        `${r.ok ? 'ACCEPTED (must be rejected)' : `rejected (${r.error.replace('restore: ', '')})`}${unchanged ? ', state unchanged' : ', STATE CHANGED'}</span>`;
+      log(`1-bit flip at byte ${bit >> 3} bit ${bit & 7}: ${r.ok ? 'ACCEPTED' : r.error}`, rejected ? 'ok' : 'bad');
+      render();
+    };
+
+    async function runConformance() {
+      badge($('conf-badge'), 'idle', 'running');
+      const txt = async (p) => (await (await fetch(p)).text()).trim();
+      const golden = {
+        manifest_world_id: await txt('./vendor/world_hash/manifest_world_id.hex'),
+        empty_world: await txt('./vendor/world_hash/empty_world.hex'),
+        ten_thousand_ticks: await txt('./vendor/world_hash/ten_thousand_ticks.hex'),
+        small_world: await txt('./vendor/world_hash/small_world.hex'),
+        small_world_snapshot: await txt('./vendor/world_snapshot/small_world.hex'),
+      };
+      // Lock check of the vendored goldens, in the browser.
+      const lock = await (await fetch('./vendor.lock.json')).json();
+      let drift = 0;
+      for (const f of lock.files) {
+        const b = new Uint8Array(await (await fetch(`./${f.vendored}`)).arrayBuffer());
+        if (hex(sha256(b)) !== f.sha256) drift++;
+      }
+      // A separate kernel instance, so the conformance run never touches the world above.
+      const ck = await WorldKernel.load(wasm);
+      const t0 = performance.now();
+      const rows = conformance(ck, golden);
+      const ms = (performance.now() - t0).toFixed(0);
+      const short = (s) => (s.length > 64 ? `${s.slice(0, 32)}...${s.slice(-16)} (${s.length / 2} B)` : s);
+      $('conf').innerHTML = rows.map((r) => `<tr><td>${r.name}</td><td class="mono muted">${short(r.golden)}</td>` +
+        `<td class="mono">${short(r.actual)}</td><td><span class="badge ${r.match ? 'ok' : 'bad'}">${r.match ? 'match' : 'mismatch'}</span></td></tr>`).join('') +
+        `<tr><td>vendor lock</td><td class="mono muted">vendor.lock.json</td><td class="mono">${lock.files.length} files hashed in browser</td><td><span class="badge ${drift ? 'bad' : 'ok'}">${drift ? `${drift} drifted` : 'match'}</span></td></tr>`;
+      const ok = rows.every((r) => r.match) && drift === 0;
+      badge($('conf-badge'), ok ? 'ok' : 'bad', ok ? `${rows.length}/${rows.length} match` : 'mismatch');
+      $('conf-time').textContent = `${ms} ms on WASM (includes 10,000 ticks)`;
+      log(`conformance: ${rows.filter((r) => r.match).length}/${rows.length} goldens match, lock drift ${drift}`, ok ? 'ok' : 'bad');
+    }
+    $('rerun').onclick = runConformance;
+
+    init();
+    await runConformance();
+  </script>
+</body>
+</html>

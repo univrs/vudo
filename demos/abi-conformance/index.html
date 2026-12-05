@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>abi-conformance · VUDO primitive Spirits</title>
+  <link rel="icon" href="https://shine.univrs.io/static/hero-sun-v2.webp">
+  <link rel="stylesheet" href="../_shared/soul.css">
+  <style>
+    .items td:first-child { width: 34px; font-family: var(--display); color: var(--gold); }
+    .items td.count { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; text-align: right; }
+    .checks { margin-top: 4px; }
+    .checks td { font-size: 12.5px; }
+    .checks td.id { font-family: var(--mono); white-space: nowrap; }
+    .checks td.detail { font-family: var(--mono); color: var(--text-dim); word-break: break-word; }
+    .kind { font-family: var(--label); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+    .summary { display: flex; gap: 22px; flex-wrap: wrap; margin: 2px 0 10px; }
+    .summary .big { font-family: var(--display); font-size: 30px; color: var(--gold); line-height: 1; }
+    .summary .k { font-family: var(--label); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <canvas id="mycelium-canvas" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="page">
+    <header class="topbar">
+      <img src="https://shine.univrs.io/static/hero-sun-v2.webp" alt="SunLion">
+      <div class="crumbs"><a href="../">VUDO demos</a> / abi-conformance</div>
+      <div class="spacer"></div>
+      <button class="btn theme-toggle" type="button">Light</button>
+    </header>
+
+    <h1>vudo_world_v1 ABI Conformance</h1>
+    <p class="lede">The browser host (<code>_shared/vudo-host.js</code>) running the shared §21.4 fixtures
+      (<code>worlds/conformance/abi/fixtures.json</code>, unmodified) and the ported native-only checks,
+      against the same WAT guests the native reference host uses. RFC 0.2.2 §21.4, browser half of item 9.</p>
+
+    <section class="panel">
+      <h2>§21.4 ABI tests <span id="badge" class="badge idle">running</span></h2>
+      <div class="summary">
+        <div><div class="k">fixtures</div><div class="big" id="fx">-</div></div>
+        <div><div class="k">all checks</div><div class="big" id="ck">-</div></div>
+        <div><div class="k">time</div><div class="big" id="ms">-</div></div>
+        <div><div class="k">engine</div><div class="mono" id="ua" style="max-width:420px"></div></div>
+      </div>
+      <table class="data items">
+        <thead><tr><th>#</th><th>item</th><th style="text-align:right">pass</th><th></th></tr></thead>
+        <tbody id="items"></tbody>
+      </table>
+      <div class="row"><button class="btn" id="rerun">Re-run</button></div>
+    </section>
+
+    <div class="grid two" style="margin-top:16px">
+      <section class="panel">
+        <h2>Vendored sources <span id="drift-badge" class="badge idle">checking</span></h2>
+        <table class="data"><thead><tr><th>file</th><th>sha256 (in browser)</th><th></th></tr></thead><tbody id="drift"></tbody></table>
+        <p class="muted" style="font-size:13px;margin-top:6px">Compared with <code>vendor.lock.json</code>. The Node runner also compares the
+          lock with the sibling <code>univrs-dol</code> checkout.</p>
+      </section>
+      <section class="panel">
+        <h2>Host</h2>
+        <dl class="kv">
+          <dt>namespace</dt><dd>vudo_world_v1 (16 imports, status proposed)</dd>
+          <dt>linking</dt><dd>import-section signature check (JS imports are untyped)</dd>
+          <dt>REGISTERED</dt><dd>world.physics, world.identity, world.storage</dd>
+          <dt>clock</dt><dd>manual for fixtures; performance.now for a08 real-clock check</dd>
+          <dt>sha-256</dt><dd>synchronous JS (_shared/sha256.js)</dd>
+          <dt>last Node run</dt><dd id="node-run">-</dd>
+        </dl>
+      </section>
+    </div>
+
+    <footer class="foot">Headless: <code>node demos/abi-conformance/run.mjs</code> (exits non-zero on any failure).
+      Guests: <code>guests/*.wat</code> generated from the ABI TOML by <code>build-guests.mjs</code>.</footer>
+  </main>
+
+  <script type="module">
+    import { initSoul } from '../_shared/soul.js';
+    import { runAll, ITEMS } from './conformance.js';
+    import { parseAbiToml } from '../_shared/abi-toml.js';
+    import { sha256, hex } from '../_shared/sha256.js';
+
+    initSoul();
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    const badge = (el, cls, text) => { el.className = `badge ${cls}`; el.textContent = text; };
+    const bytes = async (p) => new Uint8Array(await (await fetch(p)).arrayBuffer());
+    $('ua').textContent = navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90);
+
+    async function drift() {
+      const lock = await (await fetch('./vendor.lock.json')).json();
+      let bad = 0;
+      const rows = [];
+      for (const f of lock.files) {
+        const h = hex(sha256(await bytes(`./${f.vendored}`)));
+        const ok = h === f.sha256;
+        if (!ok) bad++;
+        rows.push(`<tr><td class="mono">${f.vendored}</td><td class="mono">${h.slice(0, 24)}...</td><td><span class="badge ${ok ? 'ok' : 'bad'}">${ok ? 'lock' : 'drift'}</span></td></tr>`);
+      }
+      $('drift').innerHTML = rows.join('');
+      badge($('drift-badge'), bad ? 'bad' : 'ok', bad ? `${bad} drifted` : `${lock.files.length} locked`);
+    }
+
+    async function run() {
+      badge($('badge'), 'idle', 'running');
+      const fixtures = await (await fetch('./vendor/fixtures.json')).json();
+      const abi = parseAbiToml(await (await fetch('./vendor/vudo-world-v1.toml')).text());
+      const names = await (await fetch('./guests/index.json')).json();
+      const guests = {};
+      for (const n of names) guests[n] = await bytes(`./guests/${n}.wasm`);
+      const t0 = performance.now();
+      const { fixtures: fr, checks } = await runAll({
+        fixtures, abi, guests,
+        onProgress: (d, t) => { $('fx').textContent = `${d}/${t}`; },
+      });
+      const ms = Math.round(performance.now() - t0);
+      const fxPass = fr.filter((r) => r.ok).length;
+      const ckPass = checks.filter((c) => c.ok).length;
+      $('fx').textContent = `${fxPass}/${fr.length}`;
+      $('ck').textContent = `${ckPass}/${checks.length}`;
+      $('ms').textContent = `${ms} ms`;
+      const html = [];
+      for (const [k, title] of Object.entries(ITEMS)) {
+        const cs = checks.filter((c) => c.item === Number(k));
+        const p = cs.filter((c) => c.ok).length;
+        const ok = p === cs.length && cs.length > 0;
+        const kinds = ['fixture', 'port', 'browser'].map((kd) => [kd, cs.filter((c) => c.kind === kd).length]).filter(([, n]) => n)
+          .map(([kd, n]) => `${n} ${kd}`).join(' · ');
+        html.push(`<tr><td>${k}</td><td>${esc(title)}<details${ok ? '' : ' open'}><summary>${kinds}</summary>` +
+          `<table class="data checks"><tbody>${cs.map((c) => `<tr><td><span class="${c.ok ? 'ok' : 'bad'}">${c.ok ? 'pass' : 'FAIL'}</span></td>` +
+            `<td class="id">${esc(c.id)}<div class="kind">${c.kind}</div></td><td class="detail">${esc(c.detail)}</td></tr>`).join('')}</tbody></table></details></td>` +
+          `<td class="count">${p}/${cs.length}</td><td><span class="badge ${ok ? 'ok' : 'bad'}">${ok ? 'pass' : 'fail'}</span></td></tr>`);
+      }
+      $('items').innerHTML = html.join('');
+      const all = ckPass === checks.length;
+      badge($('badge'), all ? 'ok' : 'bad', all ? 'all pass' : `${checks.length - ckPass} failing`);
+      console.log(`abi-conformance: fixtures ${fxPass}/${fr.length}, checks ${ckPass}/${checks.length}`);
+    }
+
+    $('rerun').onclick = run;
+    fetch('./last-run.json').then((r) => (r.ok ? r.json() : null)).then((j) => {
+      $('node-run').textContent = j ? `${j.ok ? 'pass' : 'FAIL'}: fixtures ${j.fixtures_passed}/${j.fixtures_total}, checks ${j.checks_passed}/${j.checks_total} (Node ${j.node})` : 'none';
+    }).catch(() => {});
+    await drift();
+    await run();
+  </script>
+</body>
+</html>

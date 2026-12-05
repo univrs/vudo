@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VUDO demos · primitive Spirits</title>
+  <link rel="icon" href="https://shine.univrs.io/static/hero-sun-v2.webp">
+  <link rel="stylesheet" href="./_shared/soul.css">
+  <style>
+    .cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    .card { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; }
+    .card:hover { border-color: var(--gold); }
+    .card h2 { margin: 0; }
+    .card p { color: var(--text-dim); }
+    .card .meta { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+    .card .proves { font-family: var(--label); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-dim); }
+  </style>
+</head>
+<body>
+  <canvas id="mycelium-canvas" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="page">
+    <header class="topbar">
+      <img src="https://shine.univrs.io/static/hero-sun-v2.webp" alt="SunLion">
+      <div class="crumbs">VUDO demos</div>
+      <div class="spacer"></div>
+      <button class="btn theme-toggle" type="button">Light</button>
+    </header>
+
+    <h1>Primitive Spirits</h1>
+    <p class="lede">Local, build-free checks that each DOL / DOLOS / VUDO VM step works in a real browser.
+      Each card is one primitive Spirit; every number on its page comes from real code running here.
+      Status badges come from each Spirit's headless Node runner (<code>last-run.json</code>).</p>
+
+    <div class="cards" id="cards"></div>
+
+    <footer class="foot">Serve: <code>python3 -m http.server -d demos 8080</code>, then open
+      <code>http://localhost:8080/</code>. See <code>demos/README.md</code> to add a Spirit.</footer>
+  </main>
+
+  <script type="module">
+    import { initSoul } from './_shared/soul.js';
+    initSoul();
+
+    const SPIRITS = [
+      {
+        dir: 'world-kernel',
+        name: 'world-kernel',
+        purpose: 'The Appendix A empty world: Track A kernel compiled to WASM, ticking, snapshotting and restoring in the browser, checked against the native golden hashes.',
+        proves: 'RFC 0.2.2 §21.1 · §21.5 · Appendix A',
+        summary: (j) => `${j.passed}/${j.total} checks · goldens ${j.golden.filter((g) => g.match).length}/${j.golden.length} on WASM`,
+      },
+      {
+        dir: 'abi-conformance',
+        name: 'abi-conformance',
+        purpose: 'The browser vudo_world_v1 host running the shared ABI fixtures and the ported native-only checks.',
+        proves: 'RFC 0.2.2 §21.4 (browser half of item 9) · §10 · §11 · §14.2',
+        summary: (j) => `fixtures ${j.fixtures_passed}/${j.fixtures_total} · checks ${j.checks_passed}/${j.checks_total}`,
+      },
+    ];
+
+    const cards = document.getElementById('cards');
+    for (const s of SPIRITS) {
+      const a = document.createElement('a');
+      a.className = 'panel card';
+      a.href = `./${s.dir}/`;
+      a.innerHTML = `<h2>${s.name} <span class="badge idle">no run</span></h2><p>${s.purpose}</p>` +
+        `<div class="proves">${s.proves}</div><div class="meta">node demos/${s.dir}/run.mjs</div>`;
+      cards.append(a);
+      fetch(`./${s.dir}/last-run.json`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        if (!j) return;
+        const b = a.querySelector('.badge');
+        b.className = `badge ${j.ok ? 'ok' : 'bad'}`;
+        b.textContent = j.ok ? 'pass' : 'fail';
+        a.querySelector('.meta').textContent = `${s.summary(j)} · Node ${j.node}`;
+      }).catch(() => {});
+    }
+  </script>
+</body>
+</html>
