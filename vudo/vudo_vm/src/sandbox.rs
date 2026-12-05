@@ -219,6 +219,46 @@ pub struct CapabilityGrant {
 }
 
 impl CapabilityGrant {
+    /// The same grant as a [`crate::capability::CapabilityGrant`], the type
+    /// the host functions check.
+    fn to_host_grant(&self) -> crate::capability::CapabilityGrant {
+        use crate::capability::{CapabilityScope as S, CapabilityType as T};
+        let capability = match self.capability {
+            CapabilityType::NetworkListen => T::NetworkListen,
+            CapabilityType::NetworkConnect => T::NetworkConnect,
+            CapabilityType::NetworkBroadcast => T::NetworkBroadcast,
+            CapabilityType::StorageRead => T::StorageRead,
+            CapabilityType::StorageWrite => T::StorageWrite,
+            CapabilityType::StorageDelete => T::StorageDelete,
+            CapabilityType::SpawnSandbox => T::SpawnSandbox,
+            CapabilityType::CrossSandboxCall => T::CrossSandboxCall,
+            CapabilityType::SensorTime => T::SensorTime,
+            CapabilityType::SensorRandom => T::SensorRandom,
+            CapabilityType::SensorEnvironment => T::SensorEnvironment,
+            CapabilityType::ActuatorLog => T::ActuatorLog,
+            CapabilityType::ActuatorNotify => T::ActuatorNotify,
+            CapabilityType::ActuatorCredit => T::ActuatorCredit,
+            CapabilityType::Unrestricted => T::Unrestricted,
+        };
+        let scope = match self.scope {
+            CapabilityScope::Global => S::Global,
+            CapabilityScope::Sandboxed => S::Sandboxed,
+            CapabilityScope::Peer => S::Peer,
+            CapabilityScope::Domain => S::Domain,
+        };
+        crate::capability::CapabilityGrant {
+            id: self.id,
+            capability,
+            scope,
+            granter: self.granter,
+            grantee: self.grantee,
+            granted_at: self.granted_at,
+            expires_at: self.expires_at,
+            revoked: self.revoked,
+            signature: self.signature,
+        }
+    }
+
     /// Checks if this grant is currently valid
     pub fn is_valid(&self) -> bool {
         if self.revoked {
@@ -676,8 +716,14 @@ impl Sandbox {
         self.metrics.clone()
     }
 
-    /// Add a capability grant to the sandbox.
+    /// Add a capability grant to the sandbox. The grant is also added to
+    /// the `CapabilitySet` that host functions check, so it takes effect
+    /// from the next guest call.
     pub fn grant_capability(&mut self, grant: CapabilityGrant) {
+        self.store
+            .data_mut()
+            .capabilities
+            .add_grant(grant.to_host_grant());
         self.capabilities.push(grant);
     }
 
@@ -1243,6 +1289,47 @@ mod tests {
 
         sandbox.grant_capability(grant);
         assert!(sandbox.has_capability(CapabilityType::NetworkConnect));
+    }
+
+    /// A grant made through `grant_capability` must reach the
+    /// `CapabilitySet` that host functions check, not only the sandbox's
+    /// own grant list.
+    #[test]
+    fn test_sandbox_grant_capability_reaches_host_functions() {
+        let wasm = wat::parse_str(
+            r#"(module
+                (import "vudo" "host_time_now" (func $now (result i64)))
+                (func (export "wall") (result i64) call $now))"#,
+        )
+        .unwrap();
+        let owner = [0u8; 32];
+        let mut sandbox =
+            Sandbox::new_with_defaults(&wasm, owner, ResourceLimits::default()).unwrap();
+        sandbox.initialize().unwrap();
+        let wall = |sb: &mut Sandbox| match sb.invoke("wall", &[]).unwrap().return_value {
+            Some(v) => v[0].unwrap_i64(),
+            None => panic!("no return value"),
+        };
+        // SensorTime not granted: host_time_now returns -1.
+        assert_eq!(wall(&mut sandbox), -1);
+
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        sandbox.grant_capability(CapabilityGrant {
+            id: 1,
+            capability: CapabilityType::SensorTime,
+            scope: CapabilityScope::Global,
+            granter: [0u8; 32],
+            grantee: owner,
+            granted_at: now,
+            expires_at: None,
+            revoked: false,
+            signature: [0u8; 64],
+        });
+        assert!(sandbox.has_capability(CapabilityType::SensorTime));
+        assert!(wall(&mut sandbox) > 0, "grant did not reach the host");
     }
 
     #[test]
