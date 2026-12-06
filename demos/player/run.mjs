@@ -19,7 +19,7 @@
 //
 //   node demos/player/run.mjs
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WorldHost, ManualClock, defaultConfig } from '../_shared/vudo-host.js';
@@ -48,18 +48,25 @@ const bytes = await fetchBytes(project.wasm.url);
 // 1. The demo project is the world template as `vudo serve` describes it
 // ---------------------------------------------------------------------------
 {
-  const script = readFileSync(join(here, 'session.script.json'));
-  const template = readFileSync(join(repo, 'vudo/vudo_cli/templates/world/tests/session.script.json'));
-  const fixture = readFileSync(join(repo, 'vudo/vudo_vm/tests/fixtures/cube.script.json'));
-  check('drift session.script.json == world template script', Buffer.compare(script, template) === 0, `${script.length} B, sha256 ${hex(sha256(script)).slice(0, 16)}`);
-  check('drift session.script.json == vudo_vm cube fixture', Buffer.compare(script, fixture) === 0, 'vudo/vudo_vm/tests/fixtures/cube.script.json');
+  // Synced copies (e.g. vudo.univrs.io public/demos) have no univrs-vudo
+  // source tree around them: the template drift checks run in this repo only.
+  const inRepo = existsSync(join(repo, 'vudo/vudo_cli/templates/world/vudo.toml.tmpl'));
+  if (inRepo) {
+    const script = readFileSync(join(here, 'session.script.json'));
+    const template = readFileSync(join(repo, 'vudo/vudo_cli/templates/world/tests/session.script.json'));
+    const fixture = readFileSync(join(repo, 'vudo/vudo_vm/tests/fixtures/cube.script.json'));
+    check('drift session.script.json == world template script', Buffer.compare(script, template) === 0, `${script.length} B, sha256 ${hex(sha256(script)).slice(0, 16)}`);
+    check('drift session.script.json == vudo_vm cube fixture', Buffer.compare(script, fixture) === 0, 'vudo/vudo_vm/tests/fixtures/cube.script.json');
+  } else console.log('SKIP  univrs-vudo source tree not found; template script / goldens drift unchecked');
   const sha = hex(sha256(bytes));
   const lock = JSON.parse(readFileSync(join(here, '../cube/vendor.lock.json'), 'utf8')).files.find((/** @type {any} */ f) => f.vendored === 'vendor/cube.wasm');
   check('drift wasm is the vendored cube (lock + project.json)', sha === lock.sha256 && sha === project.wasm.sha256 && bytes.length === project.wasm.bytes, `${sha.slice(0, 16)}… ${bytes.length} B`);
-  const toml = readFileSync(join(repo, 'vudo/vudo_cli/templates/world/vudo.toml.tmpl'), 'utf8');
-  const tomlGoldens = [...toml.matchAll(/\[\[test\.golden\]\]\s*\nname = "([^"]+)"[\s\S]*?tick = (\d+)\s*\nstate_hash = "([0-9a-f]{64})"/g)].map((m) => ({ name: m[1], tick: Number(m[2]), state_hash: m[3] }));
-  const mine = project.sessions.filter((s) => s.from === '[[test.golden]]').map((s) => ({ name: s.name, tick: s.golden?.tick, state_hash: s.golden?.state_hash }));
-  check('drift goldens == template vudo.toml [[test.golden]]', tomlGoldens.length === 2 && JSON.stringify(mine) === JSON.stringify(tomlGoldens), tomlGoldens.map((g) => `${g.name} ${g.state_hash.slice(0, 8)}@${g.tick}`).join(', '));
+  if (inRepo) {
+    const toml = readFileSync(join(repo, 'vudo/vudo_cli/templates/world/vudo.toml.tmpl'), 'utf8');
+    const tomlGoldens = [...toml.matchAll(/\[\[test\.golden\]\]\s*\nname = "([^"]+)"[\s\S]*?tick = (\d+)\s*\nstate_hash = "([0-9a-f]{64})"/g)].map((m) => ({ name: m[1], tick: Number(m[2]), state_hash: m[3] }));
+    const mine = project.sessions.filter((s) => s.from === '[[test.golden]]').map((s) => ({ name: s.name, tick: s.golden?.tick, state_hash: s.golden?.state_hash }));
+    check('drift goldens == template vudo.toml [[test.golden]]', tomlGoldens.length === 2 && JSON.stringify(mine) === JSON.stringify(tomlGoldens), tomlGoldens.map((g) => `${g.name} ${g.state_hash.slice(0, 8)}@${g.tick}`).join(', '));
+  }
   const cubeGolden = readFileSync(join(here, '../cube/vendor/script_state_hash.hex'), 'utf8').trim();
   check('drift [run] golden == univrs-dol spirit_cube golden', project.sessions[0].golden?.state_hash === cubeGolden && project.sessions[0].golden?.tick === 634, cubeGolden.slice(0, 16));
 }
