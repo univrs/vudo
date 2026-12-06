@@ -81,6 +81,13 @@ if (existsSync(join(here, 'vendor.lock.json'))) {
   check('NOTE.md: Spirit and ABI links pinned to the vendored commit', noteLinks.length > 5 && pinned.length >= 5 && badPins.length === 0 && pinnedWorlds.length === 3,
     badPins.length ? `not pinned: ${badPins.map((l) => `${l.ref.slice(0, 7)}:${l.path}`).join(', ')}` : `${pinned.length} pinned of ${noteLinks.length} univrs-dol links (${pinnedWorlds.join(', ')})`);
   if (drift.dolFound) {
+    // CI checks out univrs-dol main at depth 1: once main moves past the
+    // vendored commit, fetch the pinned commits so the checks below see them.
+    for (const c of new Set([lock.source_commit, ...infos.map((x) => x.info?.dol_commit)].filter(Boolean))) {
+      try { execFileSync('git', ['-C', drift.dolDir, 'cat-file', '-e', `${c}^{commit}`], { stdio: 'ignore' }); } catch {
+        try { execFileSync('git', ['-C', drift.dolDir, 'fetch', '-q', '--depth', '1', 'origin', c], { stdio: 'ignore' }); } catch { /* checks below report it */ }
+      }
+    }
     /** @type {[string, any[]][]} */
     const groups = infos.map((x) => [`${x.out} sources`, x.info ? Object.values(x.info.sources ?? {}).map((p) => ({ ref: x.info.dol_commit, path: String(p) })) : []]);
     // hello-dol is DOL only: no Rust sources at the build commit.
