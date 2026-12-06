@@ -1,0 +1,30 @@
+[package]
+name = "{{crate}}"
+# Must equal the `module ... @ <version>` in world.dol (build.rs checks).
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+# cdylib = the world Spirit .wasm that `vudo build` copies to the project.
+crate-type = ["cdylib"]
+
+# The Track A world kernel, the shared Spirit runtime and the world.dol
+# reader, pinned to one univrs-dol commit (D0, univrs/dol #68).
+[dependencies]
+world-kernel = { git = "https://github.com/univrs/dol", rev = "{{dol_rev}}" }
+spirit-runtime = { git = "https://github.com/univrs/dol", rev = "{{dol_rev}}" }
+
+[build-dependencies]
+world-dol = { git = "https://github.com/univrs/dol", rev = "{{dol_rev}}" }
+
+# Standalone: never part of a parent workspace.
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true

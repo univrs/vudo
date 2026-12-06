@@ -12,6 +12,10 @@ thiserror.workspace = true
 sha2.workspace = true
 serde-big-array.workspace = true
 getrandom = "0.2"
+# World driver: script files (serde_json) and import/export inspection
+# without compiling (wasmparser, the version wasmtime 27 already uses).
+serde_json.workspace = true
+wasmparser = "0.219"
 
 [dev-dependencies]
 wat = "1.243"

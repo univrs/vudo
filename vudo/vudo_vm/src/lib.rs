@@ -45,3 +45,6 @@ pub use host::{HostCallResult, HostInterface, InMemoryStorage, LogLevel, Storage
 
 // Re-export linker types for convenience
 pub use linker::{create_linker, HostState, HOST_ERROR, HOST_SUCCESS};
+
+// The shared world driver (RFC 0004 §2.5)
+pub use world::driver::{DriverConfig, DriverError, Outcome, WorldDriver, WorldScript};

@@ -16,10 +16,13 @@
 //!   [`crate::linker::HostState::world`].
 //! * Capability policy comes from the sandbox's existing
 //!   [`crate::CapabilitySet`]: see [`capability`].
+//! * [`driver::WorldDriver`] is the one world driver (RFC 0004 §2.5):
+//!   `init`, frames/ticks, scripted input, VCIL replay, state hash.
 //!
 //! Divergences from the native host are listed in `abi/README.md`.
 
 pub mod capability;
+pub mod driver;
 pub mod guest;
 pub mod handles;
 pub mod host;
@@ -28,6 +31,10 @@ pub mod records;
 pub mod status;
 
 pub use capability::{CapState, Decision, Family};
+pub use driver::{
+    DriverConfig, DriverError, Outcome, ScriptEvent, ScriptStep, WorldDriver, WorldModuleInfo,
+    WorldScript,
+};
 pub use host::{
     AssetSource, Clock, InputEvent, ManualClock, RecordedPacket, Surface, WorldConfig, WorldHost,
 };

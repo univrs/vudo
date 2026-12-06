@@ -1,0 +1,265 @@
+//! RFC 0004 D1b through the `vudo` binary: `vudo run` world mode, real
+//! `vudo test` against vudo.toml goldens, and `vudo new --template world`.
+//!
+//! The guests are the vendored demo Spirits (`demos/*/vendor/*.wasm`), so
+//! these tests need no Rust-to-wasm build. The full
+//! `vudo new --template world && vudo build && vudo test` path needs the
+//! network and the wasm32 target: `world_template_builds_and_passes_its_goldens`
+//! is `#[ignore]`d; run it with `cargo test -p vudo_cli --test world_run -- --ignored`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use tempfile::TempDir;
+
+const CUBE_GOLDEN: &str = "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d";
+
+fn repo() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn cube_wasm() -> PathBuf {
+    repo().join("demos/cube/vendor/cube.wasm")
+}
+
+fn cube_script() -> PathBuf {
+    repo().join("vudo/vudo_vm/tests/fixtures/cube.script.json")
+}
+
+fn vudo(args: &[&str], dir: &Path, home: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_vudo"))
+        .args(args)
+        .current_dir(dir)
+        .env("HOME", home)
+        .env_remove("RUSTUP_TOOLCHAIN")
+        .output()
+        .expect("run vudo")
+}
+
+fn text(o: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    )
+}
+
+fn ok(o: &Output, what: &str) -> String {
+    let t = text(o);
+    assert!(o.status.success(), "{what} failed:\n{t}");
+    t
+}
+
+fn s(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+#[test]
+fn run_cube_script_prints_golden_hash_and_tick() {
+    let tmp = TempDir::new().unwrap();
+    let log = tmp.path().join("cube.vcil");
+    let out = ok(
+        &vudo(
+            &[
+                "run",
+                s(&cube_wasm()),
+                "--script",
+                s(&cube_script()),
+                "--capabilities",
+                "world",
+                "--save-log",
+                s(&log),
+            ],
+            tmp.path(),
+            tmp.path(),
+        ),
+        "vudo run --script",
+    );
+    assert!(out.contains("Tick: 634"), "{out}");
+    assert!(out.contains(&format!("State hash: {CUBE_GOLDEN}")), "{out}");
+    assert_eq!(fs::metadata(&log).unwrap().len(), 48 + 32 * 634);
+
+    // The saved VCIL log replays to the same hash with no input or clock.
+    let out = ok(
+        &vudo(
+            &[
+                "run",
+                s(&cube_wasm()),
+                "--replay",
+                s(&log),
+                "--capabilities",
+                "world",
+            ],
+            tmp.path(),
+            tmp.path(),
+        ),
+        "vudo run --replay",
+    );
+    assert!(out.contains("Tick: 634"), "{out}");
+    assert!(out.contains(CUBE_GOLDEN), "{out}");
+}
+
+#[test]
+fn run_world_without_world_capabilities_fails_with_capability_denied() {
+    let tmp = TempDir::new().unwrap();
+    let o = vudo(
+        &["run", s(&cube_wasm()), "--ticks", "5"],
+        tmp.path(),
+        tmp.path(),
+    );
+    let t = text(&o);
+    assert!(!o.status.success(), "must fail:\n{t}");
+    assert!(t.contains("CAPABILITY_DENIED"), "{t}");
+    assert!(t.contains("world_time"), "{t}");
+}
+
+#[test]
+fn bare_world_wasm_is_detected_without_flags() {
+    // cube.wasm imports vudo_world_v1 and exports init/frame/state_hash_ptr:
+    // `vudo run` drives it as a world (default 600 ticks), not one-shot main.
+    let tmp = TempDir::new().unwrap();
+    let out = ok(
+        &vudo(
+            &["run", s(&cube_wasm()), "--capabilities", "world"],
+            tmp.path(),
+            tmp.path(),
+        ),
+        "vudo run (detected world)",
+    );
+    assert!(out.contains("init + tick() x 600"), "{out}");
+    assert!(out.contains("Tick: 601"), "{out}");
+}
+
+/// A scaffolded world project with the vendored cube.wasm as its build
+/// output (the template is the cube, so its goldens must hold).
+fn world_project(tmp: &Path) -> PathBuf {
+    ok(
+        &vudo(&["new", "my-world", "--template", "world"], tmp, tmp),
+        "vudo new --template world",
+    );
+    let p = tmp.join("my-world");
+    fs::copy(cube_wasm(), p.join("my-world.wasm")).unwrap();
+    p
+}
+
+#[test]
+fn new_world_template_scaffolds_a_world_project() {
+    let tmp = TempDir::new().unwrap();
+    let p = world_project(tmp.path());
+    for f in [
+        "vudo.toml",
+        "manifest.toml",
+        "Cargo.toml",
+        "rust-toolchain.toml",
+        "build.rs",
+        "world.dol",
+        "src/lib.rs",
+        "src/sim.rs",
+        "src/input.rs",
+        "src/content.rs",
+        "tests/session.script.json",
+    ] {
+        assert!(p.join(f).is_file(), "missing {f}");
+    }
+    let m: vudo_cli::spirit_runtime::Manifest =
+        toml::from_str(&fs::read_to_string(p.join("manifest.toml")).unwrap()).unwrap();
+    assert_eq!(m.name, "my-world");
+    assert_eq!(m.abi.as_deref(), Some("vudo_world_v1"));
+    assert_eq!(m.world.as_ref().unwrap().fixed_hz, 60);
+    assert_eq!(m.capabilities.len(), 3);
+    let cargo = fs::read_to_string(p.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("name = \"my-world\""), "{cargo}");
+    assert!(!cargo.contains("{{"), "unfilled placeholder:\n{cargo}");
+    assert!(fs::read_to_string(p.join("world.dol"))
+        .unwrap()
+        .contains("module spirit.cube @ 0.1.0"));
+}
+
+#[test]
+fn vudo_test_passes_template_goldens_and_run_uses_the_project() {
+    let tmp = TempDir::new().unwrap();
+    let p = world_project(tmp.path());
+    let out = ok(&vudo(&["test"], &p, tmp.path()), "vudo test");
+    assert!(out.contains("golden scripted-session"), "{out}");
+    assert!(out.contains("2 passed, 0 failed"), "{out}");
+
+    // `vudo run` in the project: vudo.toml [run] script, manifest grants.
+    let out = ok(&vudo(&["run"], &p, tmp.path()), "vudo run (project)");
+    assert!(out.contains("Tick: 634"), "{out}");
+    assert!(out.contains(CUBE_GOLDEN), "{out}");
+}
+
+#[test]
+fn vudo_test_fails_on_a_wrong_golden_and_bless_repins_it() {
+    let tmp = TempDir::new().unwrap();
+    let p = world_project(tmp.path());
+    let toml = p.join("vudo.toml");
+    let good = fs::read_to_string(&toml).unwrap();
+    let wrong = good.replace(CUBE_GOLDEN, &"0".repeat(64));
+    assert_ne!(good, wrong);
+    fs::write(&toml, &wrong).unwrap();
+
+    let o = vudo(&["test"], &p, tmp.path());
+    let t = text(&o);
+    assert!(!o.status.success(), "wrong golden must fail:\n{t}");
+    assert!(t.contains("FAILED"), "{t}");
+    assert!(t.contains(&format!("state hash {CUBE_GOLDEN}")), "{t}");
+
+    ok(
+        &vudo(&["test", "--bless"], &p, tmp.path()),
+        "vudo test --bless",
+    );
+    let blessed = fs::read_to_string(&toml).unwrap();
+    assert!(blessed.contains(CUBE_GOLDEN), "{blessed}");
+    assert!(
+        blessed.contains("# `vudo test`"),
+        "comments kept:\n{blessed}"
+    );
+    ok(&vudo(&["test"], &p, tmp.path()), "vudo test after bless");
+}
+
+#[test]
+fn vudo_test_fails_on_a_wrong_tick() {
+    let tmp = TempDir::new().unwrap();
+    let p = world_project(tmp.path());
+    let toml = p.join("vudo.toml");
+    let t = fs::read_to_string(&toml)
+        .unwrap()
+        .replace("tick = 634", "tick = 633");
+    fs::write(&toml, t).unwrap();
+    let o = vudo(&["test"], &p, tmp.path());
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(
+        text(&o).contains("tick Some(634), expected Some(633)"),
+        "{}",
+        text(&o)
+    );
+}
+
+/// End to end, as a developer runs it. Needs network (univrs/dol git
+/// dependencies), rustup and a few minutes for the first build.
+#[test]
+#[ignore = "builds a Rust world Spirit from git dependencies (network, ~minutes)"]
+fn world_template_builds_and_passes_its_goldens() {
+    let tmp = TempDir::new().unwrap();
+    ok(
+        &vudo(&["new", "x", "--template", "world"], tmp.path(), tmp.path()),
+        "vudo new",
+    );
+    let p = tmp.path().join("x");
+    let home = PathBuf::from(std::env::var("HOME").unwrap());
+    let real_home = |args: &[&str]| {
+        // Real HOME so cargo and rustup find their caches.
+        Command::new(env!("CARGO_BIN_EXE_vudo"))
+            .args(args)
+            .current_dir(&p)
+            .env("HOME", &home)
+            .env_remove("RUSTUP_TOOLCHAIN")
+            .output()
+            .unwrap()
+    };
+    ok(&real_home(&["build"]), "vudo build");
+    assert!(p.join("x.wasm").is_file());
+    let out = ok(&real_home(&["test"]), "vudo test");
+    assert!(out.contains("2 passed, 0 failed"), "{out}");
+}

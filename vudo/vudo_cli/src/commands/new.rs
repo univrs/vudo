@@ -13,7 +13,7 @@ pub struct NewArgs {
     /// Name of the Spirit project
     pub name: String,
 
-    /// Template to use (web-service, cli-tool, library)
+    /// Template to use (web-service, cli-tool, library, world)
     #[arg(short, long)]
     pub template: Option<String>,
 
@@ -41,6 +41,10 @@ pub async fn execute(args: NewArgs, config: &VudoConfig) -> Result<()> {
     let signing_key = super::sign::load_or_create_signing_key(&key_file)
         .with_context(|| format!("Cannot load the default signing key {:?}", key_file))?;
     let author = hex::encode(signing_key.verifying_key().as_bytes());
+
+    if template == "world" {
+        return create_world_project(&args.name, &project_path, &author);
+    }
 
     // Create project directory
     fs::create_dir_all(&project_path)
@@ -81,6 +85,112 @@ pub async fn execute(args: NewArgs, config: &VudoConfig) -> Result<()> {
     println!("  vudo build");
     println!("  vudo run {}.spirit --capabilities log", args.name);
 
+    Ok(())
+}
+
+/// univrs-dol commit the world template's git dependencies pin (main after
+/// D0, univrs/dol #68: world.dol, world-dol, spirit-runtime, world-kernel).
+pub const WORLD_TEMPLATE_DOL_REV: &str = "420e819dc2cda87a904e0c797b14ac6c56ee2bb0";
+
+/// The `world` template (RFC 0004 D1b): a Track A Rust world Spirit, the
+/// univrs-dol cube with its `world.dol`, plus `vudo.toml` and a world
+/// manifest. Files live in `templates/world/`.
+const WORLD_TEMPLATE: &[(&str, &str)] = &[
+    (
+        "vudo.toml",
+        include_str!("../../templates/world/vudo.toml.tmpl"),
+    ),
+    (
+        "manifest.toml",
+        include_str!("../../templates/world/manifest.toml.tmpl"),
+    ),
+    (
+        "Cargo.toml",
+        include_str!("../../templates/world/Cargo.toml.tmpl"),
+    ),
+    (
+        "README.md",
+        include_str!("../../templates/world/README.md.tmpl"),
+    ),
+    (
+        ".gitignore",
+        include_str!("../../templates/world/gitignore"),
+    ),
+    (
+        "rust-toolchain.toml",
+        include_str!("../../templates/world/rust-toolchain.toml"),
+    ),
+    ("build.rs", include_str!("../../templates/world/build.rs")),
+    ("world.dol", include_str!("../../templates/world/world.dol")),
+    (
+        "src/lib.rs",
+        include_str!("../../templates/world/src/lib.rs"),
+    ),
+    (
+        "src/sim.rs",
+        include_str!("../../templates/world/src/sim.rs"),
+    ),
+    (
+        "src/input.rs",
+        include_str!("../../templates/world/src/input.rs"),
+    ),
+    (
+        "src/content.rs",
+        include_str!("../../templates/world/src/content.rs"),
+    ),
+    (
+        "tests/session.script.json",
+        include_str!("../../templates/world/tests/session.script.json"),
+    ),
+];
+
+/// A Cargo package name from a project name: lowercase ASCII
+/// alphanumerics, `-` for everything else, never starting with a digit.
+fn crate_name(name: &str) -> String {
+    let mut c: String = name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                ch.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if !c.starts_with(|ch: char| ch.is_ascii_lowercase()) {
+        c.insert_str(0, "world-");
+    }
+    c
+}
+
+fn create_world_project(name: &str, project_path: &std::path::Path, author: &str) -> Result<()> {
+    if project_path.exists() {
+        anyhow::bail!("{:?} already exists", project_path);
+    }
+    let fill = |t: &str| {
+        t.replace("{{name}}", name)
+            .replace("{{crate}}", &crate_name(name))
+            .replace("{{author}}", author)
+            .replace("{{dol_rev}}", WORLD_TEMPLATE_DOL_REV)
+    };
+    for (rel, text) in WORLD_TEMPLATE {
+        let path = project_path.join(rel);
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).with_context(|| format!("Failed to create {:?}", dir))?;
+        }
+        fs::write(&path, fill(text)).with_context(|| format!("Failed to write {:?}", path))?;
+    }
+    println!(
+        "{} Created world Spirit project at {:?}",
+        "✓".green().bold(),
+        project_path
+    );
+    println!();
+    println!("Next steps:");
+    println!("  cd {}", name);
+    println!("  vudo build      # cargo → wasm32 → {}.wasm", name);
+    println!("  vudo test       # golden state hashes in vudo.toml");
+    println!("  vudo run        # headless session, prints the state hash");
     Ok(())
 }
 

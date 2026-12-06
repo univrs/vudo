@@ -1,0 +1,18 @@
+# Spirit manifest (spirit_runtime::Manifest, RFC 0004 C1). `vudo sign`
+# signs it; abi, [world] and [presentation] are covered by the signature.
+name = "{{name}}"
+version = { major = 0, minor = 1, patch = 0 }
+# Ed25519 public key of your default signing key (~/.config/vudo/keys/default.key).
+author = "{{author}}"
+description = "A vudo_world_v1 world Spirit created from the world template"
+abi = "vudo_world_v1"
+# The vudo_world_v1 families the guest imports (time, input, render).
+capabilities = ["world_time", "world_input", "world_render"]
+
+[world]
+exports = ["init", "tick", "frame", "state_hash_ptr", "world_tick"]
+fixed_hz = 60
+
+[presentation]
+summary = "A gold cube on a teal ground, moved with WASD"
+tags = ["world", "starter"]

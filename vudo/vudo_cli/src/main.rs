@@ -11,6 +11,7 @@ use tracing_subscriber::FmtSubscriber;
 
 mod commands;
 mod config;
+mod project;
 
 use commands::*;
 use config::VudoConfig;
