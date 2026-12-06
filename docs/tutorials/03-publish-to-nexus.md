@@ -52,6 +52,6 @@ vudo fetch <your public key>/hello-world@0.1.0
 ✓ Signatures verified; wrote "…"
 ```
 
-Errors you may see: **401/403**, missing or read-only credentials; **429**, too many requests, wait and retry; a world Spirit sent to `vudo summon` is refused, because nodes do not run worlds yet (play it in the browser instead).
+Errors you may see: **401/403**, missing or read-only credentials; **429**, too many requests, wait and retry; a world Spirit sent to `vudo summon` without a session is refused: give it one with `--ticks N` or `--script FILE` (tutorial 5), or play it in the browser.
 
 Next: [play and share](04-play-and-share.md).

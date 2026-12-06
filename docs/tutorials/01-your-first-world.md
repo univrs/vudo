@@ -41,7 +41,7 @@ cd hello-world
 |---|---|
 | `world.dol` | **The world definition, in DOL**: name and version, tick rate, exports, capabilities, budgets, component shapes and all content values. The build turns it into Rust constants |
 | `src/` | The world's behaviour in Rust, for now |
-| `manifest.toml` | The Spirit manifest that gets signed: ABI `vudo_world_v1`, `[world]`, capabilities, `[presentation]` |
+| `manifest.toml` | The Spirit manifest that gets signed: ABI `vudo_world_v1`, `[world]`, capabilities, `[resources] fuel` (the budget for a run on a node, tutorial 5), `[presentation]` |
 | `vudo.toml` | The project file every `vudo` command reads |
 | `tests/session.script.json` | A scripted input session |
 
