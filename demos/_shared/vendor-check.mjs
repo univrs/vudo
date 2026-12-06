@@ -57,27 +57,28 @@ export function checkVendored(demoDir) {
       });
     }
   }
-  if (lock.build_info) rows.push(checkBuildInfo(demoDir, lock));
+  for (const bi of lock.build_info ? [lock.build_info].flat() : []) rows.push(checkBuildInfo(demoDir, lock, bi));
   return { rows, dolDir, dolFound };
 }
 
 /**
- * build-info.json (written by revendor.mjs) must agree with the lock: same
+ * A build-info file (written by revendor.mjs) must agree with the lock: same
  * dol commit, and a wasm SHA-256 equal to the lock entry and to the file.
- * @param {string} demoDir @param {any} lock @returns {DriftRow}
+ * `bi` is one `build_info` entry of the lock (one entry, or one per world).
+ * @param {string} demoDir @param {any} lock @param {any} [bi] @returns {DriftRow}
  */
-export function checkBuildInfo(demoDir, lock) {
-  const file = lock.build_info.out;
+export function checkBuildInfo(demoDir, lock, bi = lock.build_info) {
+  const file = bi.out;
   const p = join(demoDir, file);
   if (!existsSync(p)) return { file, ok: false, detail: 'missing: run node demos/revendor.mjs' };
   const info = JSON.parse(readFileSync(p, 'utf8'));
-  const entry = lock.files.find((/** @type {LockEntry} */ f) => f.vendored === lock.build_info.wasm);
+  const entry = lock.files.find((/** @type {LockEntry} */ f) => f.vendored === bi.wasm);
   const wasm = entry ? hex(sha256(readFileSync(join(demoDir, entry.vendored)))) : null;
   const problems = [];
   if (info.dol_commit !== lock.source_commit) problems.push(`dol_commit ${String(info.dol_commit).slice(0, 7)} != lock ${String(lock.source_commit).slice(0, 7)}`);
-  if (!entry || info.wasm?.sha256 !== entry.sha256) problems.push(`wasm.sha256 != lock entry ${lock.build_info.wasm}`);
-  if (info.wasm?.sha256 !== wasm) problems.push(`wasm.sha256 != sha256(${lock.build_info.wasm})`);
-  if (info.wasm?.path !== lock.build_info.wasm) problems.push('wasm.path differs from lock.build_info.wasm');
+  if (!entry || info.wasm?.sha256 !== entry.sha256) problems.push(`wasm.sha256 != lock entry ${bi.wasm}`);
+  if (info.wasm?.sha256 !== wasm) problems.push(`wasm.sha256 != sha256(${bi.wasm})`);
+  if (info.wasm?.path !== bi.wasm) problems.push('wasm.path differs from the lock build_info wasm');
   if (!info.dol_version || !info.build_id) problems.push('dol_version / build_id missing');
   if (!info.repo || !info.sources?.world_dol || !info.sources?.abi) problems.push('repo / sources missing');
   return {
