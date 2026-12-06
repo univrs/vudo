@@ -3,7 +3,7 @@
   "target": "wasm32-unknown-unknown (Track A kernel via shim)",
   "wasm_sha256": "bef74f00c50936762ecec46739f356512cc3538627c21e53c5128509204c29d7",
   "node": "v22.22.0",
-  "golden_ms": 34,
+  "golden_ms": 31,
   "passed": 21,
   "total": 21,
   "ok": true,
@@ -146,5 +146,5 @@
       "match": true
     }
   ],
-  "timestamp": "2026-12-05T22:15:08Z"
+  "timestamp": "2026-12-06T02:25:54Z"
 }
