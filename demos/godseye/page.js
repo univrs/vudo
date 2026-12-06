@@ -306,7 +306,7 @@ function nexusCheck(tick, hash) {
   if (v.state === 'match') log(`matches nexus: tick ${tick} ${hash.slice(0, 16)}… = node run ${v.run?.date} (${v.run?.package.name}@${v.run?.package.version})`, 'ok');
   if (v.state === 'mismatch') log(`nexus MISMATCH at tick ${tick}: ${v.reason}`, 'bad');
 }
-const short8 = (/** @type {string|null|undefined} */ x) => (x ? `${x.slice(0, 8)}…` : null);
+const short8 = (/** @type {string|null|undefined} */ x) => (x ? (x.length > 8 ? `${x.slice(0, 8)}…` : x) : null);
 function nexusUi() {
   const b = $('nexus-badge');
   const d = $('pv-nexus');
@@ -341,7 +341,7 @@ function nexusUi() {
   play.target = '_blank';
   play.rel = 'noopener';
   play.textContent = `play ${r.package.name}@${r.package.version}`;
-  d.append(`${v.state === 'match' ? 'agrees with' : v.state === 'other-wasm' ? 'same hash as' : 'recorded'} ${r.package.name}@${r.package.version} on ${new URL(nexusRuns.node).host} (${r.date}${r.tag ? `, ${r.tag}` : ''}${r.instance ? `, instance ${r.instance}` : ''}): ${r.session_desc}, tick ${r.tick}, ${r.state_hash.slice(0, 16)}…, fuel ${r.fuel.toLocaleString()}, wasm ${r.wasm_sha256.slice(0, 12)}… · `, play);
+  d.append(`${v.state === 'match' ? 'agrees with' : v.state === 'other-wasm' ? 'same hash as' : 'recorded'} ${r.package.name}@${r.package.version} on ${new URL(nexusRuns.node).host} (${r.date}${r.tag ? `, ${r.tag}` : ''}${r.instance ? `, instance ${r.instance}` : ''}): ${r.session_desc}, tick ${r.tick}, ${r.state_hash.slice(0, 16)}…, fuel ${r.fuel.toLocaleString()}${r.fuel_local ? ` (local ${r.fuel_local.toLocaleString()})` : ''}, wasm ${r.wasm_sha256.slice(0, 12)}… · `, play);
   if (why) d.append(` · ${why}`);
 }
 

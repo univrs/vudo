@@ -6,13 +6,13 @@ This is the authoritative version of the God's Eye demo note. It was checked aga
 - **Contract:** [RFC 0003](https://github.com/univrs/dol/blob/main/worlds/RFC/0003-correctness-execution-contract.md) v0.2.2 ("Correctness and Execution Contract", Version 0.2.2).
 - **Baseline:** DOL 0.8.3. This is the RFC's "Baseline compiler", the univrs-dol crate version, and `[meta] dol_version` in the ABI TOML.
 - **Steps:** IDs such as D0 and N4 refer to [RFC 0004 §3, "Steps and owners"](https://github.com/univrs/dol/blob/main/worlds/RFC/0004-spirit-developer-path.md#3-steps-and-owners).
-- **What runs:** three primitive worlds, chosen with the world picker (`?guest=orrery|cube|hello-dol`, orrery by default), all vendored from univrs-dol `16edcca` and run on the same browser host:
-  - the **orrery**: [`world.dol`](https://github.com/univrs/dol/blob/16edcca453d2c7b4580989fed857f4e4b56063f3/worlds/spirits/orrery/world.dol) and [Rust](https://github.com/univrs/dol/tree/16edcca453d2c7b4580989fed857f4e4b56063f3/worlds/spirits/orrery/src);
-  - the **cube**: [`world.dol`](https://github.com/univrs/dol/blob/16edcca453d2c7b4580989fed857f4e4b56063f3/worlds/spirits/cube/world.dol) and [Rust](https://github.com/univrs/dol/tree/16edcca453d2c7b4580989fed857f4e4b56063f3/worlds/spirits/cube/src);
-  - **hello-dol**, written entirely in DOL: [`hello.dol`](https://github.com/univrs/dol/blob/16edcca453d2c7b4580989fed857f4e4b56063f3/worlds/spirits/hello-dol/hello.dol), compiled by dol straight to wasm ([Spirit](https://github.com/univrs/dol/tree/16edcca453d2c7b4580989fed857f4e4b56063f3/worlds/spirits/hello-dol)). It has no Rust;
-  - the ABI [`vudo-world-v1.toml`](https://github.com/univrs/dol/blob/16edcca453d2c7b4580989fed857f4e4b56063f3/worlds/abi/vudo-world-v1.toml) at the same commit.
+- **What runs:** three primitive worlds, chosen with the world picker (`?guest=orrery|cube|hello-dol`, orrery by default), all vendored from univrs-dol `2ec74ff` and run on the same browser host:
+  - the **orrery**: [`world.dol`](https://github.com/univrs/dol/blob/2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2/worlds/spirits/orrery/world.dol) and [Rust](https://github.com/univrs/dol/tree/2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2/worlds/spirits/orrery/src);
+  - the **cube**: [`world.dol`](https://github.com/univrs/dol/blob/2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2/worlds/spirits/cube/world.dol) and [Rust](https://github.com/univrs/dol/tree/2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2/worlds/spirits/cube/src);
+  - **hello-dol**, written entirely in DOL: [`hello.dol`](https://github.com/univrs/dol/blob/2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2/worlds/spirits/hello-dol/hello.dol), compiled by dol straight to wasm ([Spirit](https://github.com/univrs/dol/tree/2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2/worlds/spirits/hello-dol)). It has no Rust;
+  - the ABI [`vudo-world-v1.toml`](https://github.com/univrs/dol/blob/2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2/worlds/abi/vudo-world-v1.toml) at the same commit.
 
-  `build-info.json` (orrery), `build-info-cube.json` and `build-info-hello-dol.json` record that commit, the DOL version, the build id, the track (`rust` or `dol`) and the wasm SHA-256. `demos/revendor.mjs` writes them, and the page shows the selected world's in the Provenance panel. The orrery and cube wasm are byte-identical to the ones vendored at `07d24eb` before; only the pinned commit moved, because hello-dol first exists at `16edcca`.
+  `build-info.json` (orrery), `build-info-cube.json` and `build-info-hello-dol.json` record that commit, the DOL version, the build id, the track (`rust` or `dol`) and the wasm SHA-256. `demos/revendor.mjs` writes them, and the page shows the selected world's in the Provenance panel. The orrery and cube wasm are byte-identical to the ones vendored at `07d24eb` before. hello-dol is 0.2.0 (dol #86/#87, merged as `2ec74ff`): its state hash is now a real SHA-256 written in DOL, and it adds a `state_bytes_ptr` export.
   - hello-dol exports only the core contract (`init`, `frame`, `tick`, `state_hash_ptr`, `world_tick`). The page says "not exported by this world" for the inspector, time travel, the VCIL replay and the WorldId instead of failing. The cube exports everything the orrery does.
 
 ## Claims
@@ -48,20 +48,25 @@ This is the authoritative version of the God's Eye demo note. It was checked aga
 
 **Original claim:** "The world also runs on the nexus cluster (http://nexus.univrs.io)."
 
-**Accurate:** true for the cube and hello-dol, which ran there and agree with this page. False for the orrery.
+**Accurate:** true for the cube and hello-dol. Both ran on a node with the exact wasm this page vendors and reached the same state hash. False for the orrery.
 
 - N4 is live. Nodes run world Spirits headless through `vudo summon` (`POST /api/spirits` with `kind: "world"` and either `ticks` or `script`), with rendering off and a per-run fuel budget capped at 50,000,000.
-- **Recorded runs** (`nexus-runs.json`, a committed fixture; the page and the runner never call nexus, whose instance API needs auth), both on nexus.univrs.io on 2026-12-06, author `126a7b4e…`:
+- **Recorded runs** are in `nexus-runs.json`, a committed fixture. The page and the runner never call nexus, because its instance API needs auth. All runs were on nexus.univrs.io on 2026-12-06, author `126a7b4e…`.
 
-  | world | package | session | tick | state hash | fuel | wasm |
+  | world | package | session | tick | state hash | node fuel (local) | wasm |
   |---|---|---|---|---|---|---|
-  | cube 0.1.0 | [`559d6935…`](https://vudo.univrs.io/play/559d693526ecdf76b3fadbae7426047ec9c468d2c13f89c0a55a991fdf36aec1) | scripted (tag `prod-2026-12-05-n4b`, instance `1b5dc9de-97b6-4cda-9045-1067174ad656`) | 634 | `b4bffdcb…` | 21,764,988 | `9d7016e1…`, the world template's cube from `vudo new --template world` at vudo `7035c8c` |
-  | hello-dol 0.1.0 | [`87e7d8e2…`](https://vudo.univrs.io/play/87e7d8e2178e4204a8699ec376da7f455570b3a39163508360e77bc2add9b216) | `init` + `tick()` × 600 | 600 | `4a077a2d…` | 75,955 | `1c67ecad…`, the same bytes as the vendored `hello.wasm` |
+  | cube 0.1.1 | [`7f67e09b…`](https://vudo.univrs.io/play/7f67e09bd228cda6011d67162c2e79fe36e45309b9fd8b5214771cf31f862f93) | scripted; tag `prod-2026-12-05-n5a`, instance `f5db3f94-b669-4c11-9b0f-99173ca156d1` | 634 | `b4bffdcb…` | 25,201,863 (25,201,638) | `7959ff19…`, the vendored dol `cube.wasm` |
+  | hello-dol 0.2.0 | [`c0e6d269…`](https://vudo.univrs.io/play/c0e6d2699ca2e4a9b4cc8c2c69e895bac2ae20e0d9b6fb577b53fc9d61f3fa93) | `init` + `tick()` × 600; tag `prod-2026-12-05-n5b1`, instance `d05cb4d7-a2c5-483c-8cea-2a422b812808` | 600 | `9a8bfb78…` | 14,224,760 (14,224,697) | `673c8b56…`, the vendored `hello.wasm` |
+  | cube 0.1.0 (history) | [`559d6935…`](https://vudo.univrs.io/play/559d693526ecdf76b3fadbae7426047ec9c468d2c13f89c0a55a991fdf36aec1) | scripted; tag `prod-2026-12-05-n4b`, instance `1b5dc9de-97b6-4cda-9045-1067174ad656` | 634 | `b4bffdcb…` | 21,764,988 | `9d7016e1…`, the world template's cube from `vudo new --template world` at vudo `7035c8c`, not the vendored build |
+  | hello-dol 0.1.0 (history) | [`87e7d8e2…`](https://vudo.univrs.io/play/87e7d8e2178e4204a8699ec376da7f455570b3a39163508360e77bc2add9b216) | `init` + `tick()` × 600; tag `prod-2026-12-05-n4b`, instance `da7612f4` (only this prefix was reported) | 600 | `4a077a2d…` | 75,955 | `1c67ecad…`, hello-dol 0.1.0 at dol `16edcca` ("digest v0" state hash) |
 
-- **Cross-host agreement is TRUE for hello-dol and the cube.** Each run's state hash equals the univrs-dol golden at that tick and the page's headless oracle (`run.mjs` checks both). For hello-dol the node ran the very wasm the page loads, so the badge reads "matches nexus" when the page's **ticks** session reaches tick 600.
-- **Caveat for the cube:** the node ran a different build of the same world. The published package's wasm (`9d7016e1…`, checked against the `wasm` field of `cube.signed.spirit`) is the template cube, which predates `world_id_ptr` ([univrs/dol#78](https://github.com/univrs/dol/pull/78)). The page vendors dol's `cube.wasm` (`7959ff19…`). Both reach `b4bffdcb…` at tick 634 on the scripted session, so the world agrees, but the bytes differ. The badge says so ("nexus: same hash, other wasm build") and does not claim a match. Publishing dol's `cube.wasm` and re-running the scripted session would turn it green with no page change.
-- **Cross-host agreement is still FALSE for the orrery.** An orrery frame peaks near 2.4·10⁸ fuel, far over the 50M cap, so it has not run on a node. The cube needs about 260k fuel to initialise plus about 39k per tick ([`world.dol`](https://github.com/univrs/dol/blob/16edcca453d2c7b4580989fed857f4e4b56063f3/worlds/spirits/cube/world.dol)).
-- No orrery package is published.
+- **Cross-host agreement on nexus is TRUE for the cube and hello-dol, with the exact vendored builds.**
+  - cube@0.1.1 and hello-dol@0.2.0 ran the same wasm bytes this page loads.
+  - Each run's state hash equals the univrs-dol golden at that tick and the page's headless oracle (`run.mjs` checks both).
+  - The badge reads "matches nexus" when the page's oracle session reaches cube tick 634, or its ticks session reaches hello-dol tick 600.
+- **Fuel:** node fuel is 225 (cube) and 63 (hello-dol) above the local VUDO VM run. That is a known metering overhead from per-chunk outcome reads, fixed in univrs/network#58 but not yet deployed. It does not affect the state hash, and the runner does not fail on it.
+- **The earlier runs are kept as history.** cube@0.1.0 ran the template build: the same hash, other bytes. hello-dol@0.1.0 ran the 0.1.0 wasm, whose goldens the runner checks at dol `16edcca`.
+- **Cross-host agreement is still FALSE for the orrery.** An orrery frame peaks near 2.4·10⁸ fuel, far over the 50M cap, so it has not run on a node and no orrery package is published. The cube needs about 25.2M fuel for its scripted session ([`world.dol`](https://github.com/univrs/dol/blob/2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2/worlds/spirits/cube/world.dol)).
 
 ### 4. Deployment
 
@@ -81,7 +86,7 @@ The live site serves the current `page.js` and `index.html`. Its `vendor/orrery.
 | **New:** provenance. WorldId from the guest, build facts from the build, and a check of the loaded wasm | §9.2 | ✅ | `world_id_ptr` (univrs/dol#78); `build-info.json`; `run.mjs`: `world_id_ptr` = VCIL header, build-info = lock = wasm, every link resolves |
 | **New:** matches headless oracle | I10 | ✅ | `oracle.json`, `oracle.js`, the HUD "agrees" badge |
 | **New:** world picker: orrery, cube, hello-dol | §2.2 | ✅ | `guests.js`; `run.mjs` section 5 reproduces each world's goldens, oracle and render invariance on this host; `smoke.mjs` loads each world through the picker and reaches its golden |
-| **New:** matches nexus | I10 | ✅ hello-dol · ≈ cube · ✗ orrery | `nexus-runs.json`, `oracle.js` `nexusVerdict`. hello-dol: same wasm, same hash at tick 600. Cube: same hash at tick 634, other wasm build. Orrery: fuel cap. See claim 3 |
+| **New:** matches nexus | I10 | ✅ cube · ✅ hello-dol · ✗ orrery | `nexus-runs.json`, `oracle.js` `nexusVerdict`. cube@0.1.1 and hello-dol@0.2.0 ran the vendored wasm on a node and reached the same hash at the same tick. The orrery is over the fuel cap. See claim 3 |
 
 The RFC 0003 sections are in [the RFC](https://github.com/univrs/dol/blob/main/worlds/RFC/0003-correctness-execution-contract.md). Its section titles are plain lines, not markdown headings, so GitHub has no anchors for them: §1.3 (with I1 and I10), §2.2, §3.3, §8.2, §8.3, §9.2, §11.2, §12.2, §14.3 and §21.1.
 
@@ -109,7 +114,7 @@ The badge next to the hash says "matches headless oracle @ tick N" whenever the 
 
 Each world has its own fixture: `oracle.json` (orrery), `oracle-cube.json` and `oracle-hello-dol.json`. hello-dol has no `set_replay`, so its scripted fixture holds the ticks its scripted frames reveal (the page plays the same frames on the same clock), and its live session counts as idle until a key reaches it (only keys change its state). The page also has a **ticks** session (`?session=ticks`): `init`, then `tick()` once per display frame to tick 600, the idle oracle and `vudo summon --ticks 600`.
 
-**Matches nexus ✅ (hello-dol), ≈ (cube), ✗ (orrery).** The badge compares the page's session, tick, wasm SHA-256 and state hash with `nexus-runs.json`. It is green only when all four agree, links the recorded run (date, tag, instance) and the play page, and otherwise says why not: no node run for this world or session, the run's tick not reached yet, another wasm build, or the orrery's fuel cap.
+**Matches nexus ✅ (cube, hello-dol), ✗ (orrery).** The badge compares the page's session, tick, wasm SHA-256 and state hash with `nexus-runs.json`. It is green only when all four agree, links the recorded run (date, tag, instance) and the play page, and otherwise says why not: no node run for this world or session, the run's tick not reached yet, another wasm build, or the orrery's fuel cap.
 
 ### (C) Presentation invariance ✅
 
@@ -117,7 +122,6 @@ Each world has its own fixture: `oracle.json` (orrery), `oracle-cube.json` and `
 
 ## Pending (RFC 0004)
 
-- **Cube on a node with the vendored bytes:** publish dol's `cube.wasm` (`7959ff19…`) and record its scripted run, so the cube badge compares the same wasm.
 - **Orrery on a node:** needs the per-run fuel cap or the orrery's per-frame cost to change. Cube-sized worlds fit today.
 - **D3:** world behaviour in DOL for the orrery and cube. Today their `world.dol` is data and the behaviour is Rust; hello-dol shows the D2 path (a whole world in DOL) works.
 - **N5/D5:** Imaginarium listing.

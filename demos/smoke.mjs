@@ -267,15 +267,22 @@ for (const pg of pages.filter((p) => !only.length || only.includes(p.name))) {
 if (!only.length || only.includes('godseye-worlds')) {
   const WORLDS = [
     { id: 'orrery', golden: 'vendor/script_state_hash.hex', tick: 739, session: 'oracle', nexus: 'none' },
-    { id: 'cube', golden: 'vendor/cube_script_state_hash.hex', tick: 634, session: 'oracle', nexus: 'other-wasm' },
+    { id: 'cube', golden: 'vendor/cube_script_state_hash.hex', tick: 634, session: 'oracle', nexus: 'match' },
     { id: 'hello-dol', golden: 'vendor/hello_script_state_hash.hex', tick: 621, session: 'oracle', nexus: 'none' },
     { id: 'hello-dol', golden: 'vendor/hello_ticks_600_state_hash.hex', tick: 600, session: 'ticks', nexus: 'match' },
   ];
-  // "matches nexus" only if a recorded run is for the vendored hello.wasm;
-  // an older build's run stays as history ("no node run for this build yet").
+  // "matches nexus" only if a recorded run is for the vendored wasm; an
+  // older build's run stays as history ("no node run for this build yet").
   const nx = JSON.parse(readFileSync(join(DEMOS_DIR, 'godseye/nexus-runs.json'), 'utf8'));
-  const helloSha = createHash('sha256').update(readFileSync(join(DEMOS_DIR, 'godseye/vendor/hello.wasm'))).digest('hex');
-  if (!nx.runs.some((/** @type {any} */ r) => r.world === 'hello-dol' && r.session === 'ticks' && r.wasm_sha256 === helloSha)) WORLDS[3].nexus = 'none';
+  // The same holds for every world: expect "match" exactly when a run of its
+  // vendored wasm in that session is recorded.
+  const wasmOf = { orrery: 'orrery.wasm', cube: 'cube.wasm', 'hello-dol': 'hello.wasm' };
+  for (const w of WORLDS) {
+    const sha = createHash('sha256').update(readFileSync(join(DEMOS_DIR, 'godseye/vendor', wasmOf[/** @type {'orrery'|'cube'|'hello-dol'} */ (w.id)]))).digest('hex');
+    const session = w.session === 'oracle' ? 'scripted' : 'ticks';
+    if (nx.runs.some((/** @type {any} */ r) => r.world === w.id && r.session === session && r.wasm_sha256 === sha)) w.nexus = 'match';
+    else if (w.nexus === 'match') w.nexus = 'none';
+  }
   /** @type {string[]} */
   const problems = [];
   const t0 = Date.now();
@@ -317,7 +324,7 @@ if (!only.length || only.includes('godseye-worlds')) {
       if (got.backend === 'none') problems.push(`[${where}] no GPU backend`);
       for (const x of b) if (x.cls.includes('bad')) problems.push(`[${where}] badge ${x.id || '?'} is bad: "${x.text}"`);
       const nb = b.find((x) => x.id === 'nexus-badge');
-      if (w.nexus === 'match' && !nb?.cls.includes('ok')) problems.push(`[${where}] nexus badge not ok: "${nb?.text}"`);
+      if (w.nexus === 'match' && !nb?.cls.split(' ').includes('ok')) problems.push(`[${where}] nexus badge not ok: "${nb?.text}"`);
       if (w.id === 'hello-dol' && !b.some((x) => x.id === 'tl-badge' && /not exported/.test(x.text))) problems.push(`[${where}] time travel does not say "not exported by this world"`);
       summary.push(`${w.id}/${w.session}: ${got.hash.slice(0, 16)} @ ${got.tick} ${ok ? '= golden' : 'MISMATCH'}, oracle ${got.oracle?.match ?? 0} matched, nexus ${got.nexus.state}; "${nb?.text}"`);
       try {

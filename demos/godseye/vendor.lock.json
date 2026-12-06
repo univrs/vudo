@@ -1,7 +1,7 @@
 {
   "source_repo": "univrs-dol",
   "source_branch": "detached",
-  "source_commit": "16edcca453d2c7b4580989fed857f4e4b56063f3",
+  "source_commit": "2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "build_info": [
     {
@@ -51,17 +51,17 @@
     {
       "vendored": "vendor/hello.wasm",
       "source": "worlds/spirits/hello-dol/hello.wasm",
-      "sha256": "1c67ecadc808860a77177117e691986b4f80e67fff20dff2115d9950c8b80cac"
+      "sha256": "673c8b56a43945d3b973181755cbbcd94d41d0a4c5e8e677bf729920b10607a7"
     },
     {
       "vendored": "vendor/hello_script_state_hash.hex",
       "source": "worlds/conformance/spirit_hello_dol/script_state_hash.hex",
-      "sha256": "2c54a0d1fec7b21d2a1827fb9eded40ac33dc751c23fac9e5ab18728deeca691"
+      "sha256": "60402fac8306201df699295f162af37c947888ff12fa01add7a1d4c68e7cad56"
     },
     {
       "vendored": "vendor/hello_ticks_600_state_hash.hex",
       "source": "worlds/conformance/spirit_hello_dol/ticks_600_state_hash.hex",
-      "sha256": "7ecbfc6862f45fa3f4439772e08b8e25b25e979c6d4447a27e2f9de30b2e91fe"
+      "sha256": "92177acf9e1fbafb4bf1c06ba9c0398e0d747293e73db28611d9ad21c7a1bc5f"
     }
   ]
 }

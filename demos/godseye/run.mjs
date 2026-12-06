@@ -889,11 +889,11 @@ for (const guest of GUESTS.filter((g) => g.oracle && (!argGuest || g.id === argG
 if (!argGuest) {
   const nx = JSON.parse(readFileSync(join(here, NEXUS_RUNS), 'utf8'));
   const hex64 = (/** @type {any} */ h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h);
-  check('nexus-runs.json: well formed', Array.isArray(nx.runs) && nx.runs.length >= 2 && nx.runs.every((/** @type {any} */ r) => hex64(r.package?.hash) && hex64(r.wasm_sha256) && hex64(r.state_hash) && hex64(r.author) && Number.isInteger(r.tick) && r.fuel > 0 && r.fuel <= 50_000_000 && ['scripted', 'ticks'].includes(r.session) && /^\d{4}-\d{2}-\d{2}$/.test(r.date)),
+  check('nexus-runs.json: well formed', Array.isArray(nx.runs) && nx.runs.length >= 2 && nx.runs.every((/** @type {any} */ r) => hex64(r.package?.hash) && hex64(r.wasm_sha256) && hex64(r.state_hash) && hex64(r.author) && Number.isInteger(r.tick) && r.fuel > 0 && r.fuel <= 50_000_000 && (r.fuel_local === undefined || r.fuel_local > 0) && ['scripted', 'ticks'].includes(r.session) && /^\d{4}-\d{2}-\d{2}$/.test(r.date)),
     `${nx.runs.length} runs: ${nx.runs.map((/** @type {any} */ r) => `${r.world}@${r.tick}`).join(', ')}`);
   check('nexus-runs.json: the orrery is recorded as not run (fuel cap)', !nx.runs.some((/** @type {any} */ r) => r.world === 'orrery') && nx.not_run.some((/** @type {any} */ n) => n.world === 'orrery' && /fuel/.test(n.reason)), 'orrery: not run');
   for (const r of nx.runs) {
-    const P = `[nexus ${r.world}]`;
+    const P = `[nexus ${r.world}@${r.package.version}]`;
     const guest = GUESTS.find((g) => g.id === r.world);
     const o = oracles[r.world];
     if (!guest || !o) { check(`${P} world is in the picker with an oracle`, false, r.world); continue; }
@@ -902,7 +902,9 @@ if (!argGuest) {
     const goldenHash = golden && golden.tick === r.tick ? readFileSync(join(here, golden.file), 'utf8').trim() : null;
     const vendored = hex(sha256(new Uint8Array(readFileSync(join(here, guest.path)))));
     const pageSession = /** @type {'scripted'|'ticks'} */ (r.session);
-    const v = nexusVerdict(nx, { world: r.world, session: pageSession, tick: r.tick, hash: goldenHash ?? '', wasmSha: vendored });
+    // This run's own verdict (other runs of the same world are left out, so
+    // an older build's run is judged on its own).
+    const v = nexusVerdict({ ...nx, runs: [r] }, { world: r.world, session: pageSession, tick: r.tick, hash: goldenHash ?? '', wasmSha: vendored });
     const same = vendored === r.wasm_sha256;
     if (same || !r.dol_commit) {
       // The run is for the vendored world: its hash is today's golden and oracle.
@@ -926,11 +928,23 @@ if (!argGuest) {
       check(`${P} vendored build ${vendored.slice(0, 12)}… -> "no node run for this build yet"`, v.state === 'none' && /no node run for this build yet/.test(v.reason) && goldenHash !== r.state_hash, v.reason);
     }
     const neg = [
-      nexusVerdict(nx, { world: r.world, session: pageSession, tick: r.tick, hash: '0'.repeat(64), wasmSha: r.wasm_sha256 }).state,
-      nexusVerdict(nx, { world: r.world, session: 'live', tick: r.tick, hash: r.state_hash, wasmSha: r.wasm_sha256 }).state,
-      nexusVerdict(nx, { world: r.world, session: pageSession, tick: r.tick - 1, hash: r.state_hash, wasmSha: r.wasm_sha256 }).state,
+      nexusVerdict({ ...nx, runs: [r] }, { world: r.world, session: pageSession, tick: r.tick, hash: '0'.repeat(64), wasmSha: r.wasm_sha256 }).state,
+      nexusVerdict({ ...nx, runs: [r] }, { world: r.world, session: 'live', tick: r.tick, hash: r.state_hash, wasmSha: r.wasm_sha256 }).state,
+      nexusVerdict({ ...nx, runs: [r] }, { world: r.world, session: pageSession, tick: r.tick - 1, hash: r.state_hash, wasmSha: r.wasm_sha256 }).state,
     ];
     check(`${P} negative: wrong hash, other session, other tick`, neg.join() === 'mismatch,none,none', neg.join(', '));
+  }
+  // What the page shows for each vendored build with every run recorded.
+  for (const g of GUESTS.filter((x) => x.oracle)) {
+    const o = oracles[g.id];
+    const sha = hex(sha256(new Uint8Array(readFileSync(join(here, g.path)))));
+    const mine = nx.runs.filter((/** @type {any} */ r) => r.world === g.id && r.wasm_sha256 === sha);
+    if (!mine.length) { console.log(`SKIP  [nexus ${g.id}] no node run for the vendored build ${sha.slice(0, 12)}…`); continue; }
+    for (const r of mine) {
+      const v = nexusVerdict(nx, { world: g.id, session: r.session, tick: r.tick, hash: /** @type {string} */ (oracleHash(o.sessions[r.session === 'ticks' ? 'idle' : 'scripted'], r.tick)), wasmSha: sha });
+      check(`[nexus ${g.id}] vendored build ${sha.slice(0, 12)}… -> badge "matches nexus" (${r.session} @ ${r.tick})`, v.state === 'match' && v.run === r,
+        `${r.package.name}@${r.package.version}, ${r.tag}, instance ${r.instance}${r.fuel_local ? `; fuel node ${r.fuel.toLocaleString()} / local ${r.fuel_local.toLocaleString()}` : ''}`);
+    }
   }
   const vo = nexusVerdict(nx, { world: 'orrery', session: 'scripted', tick: 739, hash: '0'.repeat(64), wasmSha: '0'.repeat(64) });
   check('nexus: orrery badge gives the fuel-cap reason', vo.state === 'none' && /fuel/.test(vo.reason), vo.reason);
