@@ -13,7 +13,13 @@
 //! * **Summon**: `POST /api/spirits {name | hash, entry, args, fuel}`. The node
 //!   resolves the name in the DHT, fetches the package from a provider through
 //!   its verified path, and runs it. `201` = the run completed; `422` = it ran
-//!   and failed.
+//!   and failed, or (RFC 0004 C4) it is a world Spirit
+//!   (`world_spirit_client_run`) or has an unknown ABI (`unsupported_abi`).
+//! * **Read** (public, RFC 0004 C3): `GET /api/packages/<hash>` serves the
+//!   exact bytes; `GET /api/packages/resolve?name=…` maps a name to a hash
+//!   (rate-limited: 1 r/s, so answers are cached per [`Node`]).
+//! * **Auth** (RFC 0004 C2 option (i)): writes go through nginx Basic auth;
+//!   [`BasicAuth`] is read from an env var named in `vudo.toml`, never stored.
 
 use anyhow::{bail, Context, Result};
 use base64::Engine as _;
@@ -188,82 +194,349 @@ pub struct Summon {
     pub fuel: Option<u64>,
 }
 
-fn url(node: &str, path: &str) -> String {
-    format!("{}{path}", node.trim_end_matches('/'))
+/// Where the browser player lives (RFC 0004 D4c).
+pub const PLAY_BASE: &str = "https://vudo.univrs.io/play";
+
+/// The host ABI of world Spirits (RFC 0004 C1).
+pub const WORLD_ABI: &str = "vudo_world_v1";
+
+/// Browser player URL for a Spirit name or content hash.
+pub fn play_url(name_or_hash: &str) -> String {
+    format!("{PLAY_BASE}/{name_or_hash}")
 }
 
-fn api_error(status: reqwest::StatusCode, body: &str) -> anyhow::Error {
-    let msg = serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|v| v["error"].as_str().map(str::to_string))
-        .unwrap_or_else(|| body.to_string());
-    anyhow::anyhow!("node answered {status}: {msg}")
+/// The DHT key a node writes for `author/name@version` (`packages::name_key`
+/// in mycelial-node).
+pub fn dht_name_key(spirit_name: &str) -> String {
+    format!("/dolos/spirit-name/{spirit_name}")
 }
 
-/// Publish package `bytes` to the node at `node` (base URL, e.g.
-/// `http://127.0.0.1:8080`). The package is verified locally first; the
-/// node's content address must equal SHA-256 of the bytes sent.
-pub async fn publish(node: &str, bytes: &[u8]) -> Result<Published> {
-    SignedPackage::from_bytes(bytes)?
-        .verify()
-        .context("refusing to publish")?;
-    let resp = reqwest::Client::new()
-        .post(url(node, "/api/packages"))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(bytes.to_vec())
-        .send()
-        .await
-        .with_context(|| format!("cannot reach node {node}"))?;
-    let status = resp.status();
-    let body = resp.text().await?;
-    if !status.is_success() {
-        return Err(api_error(status, &body));
-    }
-    let published: Published =
-        serde_json::from_str(&body).with_context(|| format!("unexpected answer: {body}"))?;
-    let hash = content_hash(bytes);
-    if published.hash != hash {
-        bail!(
-            "node stored the package as {}, but its content hash is {hash}",
-            published.hash
-        );
-    }
-    Ok(published)
+/// Whether a package is a world Spirit (RFC 0004 C4): its signed manifest
+/// says `abi = "vudo_world_v1"`, or its wasm imports `vudo_world_v1`.
+pub fn is_world_spirit(manifest: &Manifest, wasm: &[u8]) -> bool {
+    manifest.abi.as_deref() == Some(WORLD_ABI)
+        || vudo_vm::world::driver::WorldModuleInfo::inspect(wasm)
+            .map(|i| i.imports_world())
+            .unwrap_or(false)
 }
 
-/// Summon a Spirit on the node at `node`: it is resolved, fetched and run
-/// there. `Ok` only if the node ran it to completion.
-pub async fn summon(node: &str, req: &Summon) -> Result<Instance> {
-    let mut body = serde_json::json!({ "entry": req.entry, "args": req.args });
-    match &req.target {
-        Target::Name(n) => body["name"] = Value::from(n.as_str()),
-        Target::Hash(h) => body["hash"] = Value::from(h.as_str()),
+/// Why a world Spirit is not summoned, and where to play it instead.
+pub fn world_spirit_message(target: &str) -> String {
+    format!(
+        "this is a world Spirit (abi {WORLD_ABI}): nodes cannot run it one-shot. \
+         Play it locally with `vudo serve` (or headless with `vudo run`), \
+         or in the browser at {}",
+        play_url(target)
+    )
+}
+
+/// Basic-auth credentials for a node's write routes (RFC 0004 C2, option
+/// (i)). Read from an environment variable at use; never stored. `Debug`
+/// does not print the password.
+#[derive(Clone, PartialEq, Eq)]
+pub struct BasicAuth {
+    pub user: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for BasicAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BasicAuth")
+            .field("user", &self.user)
+            .field("password", &"<redacted>")
+            .finish()
     }
-    if let Some(f) = req.fuel {
-        body["fuel"] = Value::from(f);
+}
+
+impl BasicAuth {
+    /// Parse `user:password`. `source` names where it came from (an env
+    /// var) for the error; the value itself is never echoed.
+    pub fn parse(value: &str, source: &str) -> Result<Self> {
+        match value.trim_end_matches(['\r', '\n']).split_once(':') {
+            Some((user, password)) if !user.is_empty() => Ok(Self {
+                user: user.to_string(),
+                password: password.to_string(),
+            }),
+            _ => bail!("{source} must hold `user:password` for the node's Basic auth"),
+        }
     }
-    let resp = reqwest::Client::new()
-        .post(url(node, "/api/spirits"))
-        .json(&body)
-        .send()
-        .await
-        .with_context(|| format!("cannot reach node {node}"))?;
-    let status = resp.status();
-    let text = resp.text().await?;
-    if status != reqwest::StatusCode::CREATED && status != reqwest::StatusCode::UNPROCESSABLE_ENTITY
-    {
-        return Err(api_error(status, &text));
+}
+
+/// What a node answered: the status and its body.
+fn api_error(status: reqwest::StatusCode, body: &str, sent_auth: bool) -> anyhow::Error {
+    let json = serde_json::from_str::<Value>(body).ok();
+    let field = |k: &str| {
+        json.as_ref()
+            .and_then(|v| v[k].as_str().map(str::to_string))
+    };
+    let msg = field("error").unwrap_or_else(|| body.trim().chars().take(200).collect());
+    match status.as_u16() {
+        401 if sent_auth => anyhow::anyhow!(
+            "the node rejected the credentials (401): check the `user:password` in the env var named by `[publish] auth`"
+        ),
+        401 => anyhow::anyhow!(
+            "the node requires authentication (401): set `[publish] auth = {{ env = \"NEXUS_AUTH\" }}` in vudo.toml (or pass --auth-env NEXUS_AUTH) and export NEXUS_AUTH=user:password"
+        ),
+        // The node itself answers 403 (with a JSON error) when a signature
+        // does not verify; nginx answers 403 (HTML) to a user without write
+        // access.
+        403 if field("error").is_some() => {
+            anyhow::anyhow!("the node refused the package signature (403): {msg}")
+        }
+        403 => anyhow::anyhow!(
+            "forbidden (403): these credentials may not write to the node (the read-only user cannot publish or summon)"
+        ),
+        429 => anyhow::anyhow!(
+            "rate limited by the node (429): wait a few seconds and retry; name resolution allows 1 request/s, so prefer the content hash"
+        ),
+        422 if msg == "world_spirit_client_run" => anyhow::anyhow!(
+            "the node answered 422 world_spirit_client_run: {}",
+            world_spirit_message("<author>/<name>@<version>")
+        ),
+        422 if msg == "unsupported_abi" => anyhow::anyhow!(
+            "the node does not support this Spirit's host ABI `{}` (422 unsupported_abi)",
+            field("abi").unwrap_or_default()
+        ),
+        _ => anyhow::anyhow!("node answered {status}: {msg}"),
     }
-    let instance: Instance =
-        serde_json::from_str(&text).with_context(|| format!("unexpected answer: {text}"))?;
-    if status != reqwest::StatusCode::CREATED || instance.state != "completed" {
-        bail!(
-            "Spirit {} ran on the node and failed: {}",
-            instance.id,
-            instance.error.as_deref().unwrap_or("unknown error")
-        );
+}
+
+/// A client for one node's HTTP API.
+#[derive(Debug, Clone)]
+pub struct Node {
+    base: String,
+    auth: Option<BasicAuth>,
+    http: reqwest::Client,
+    /// `resolve` answers: the node rate-limits resolution (1 r/s).
+    resolved: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
+}
+
+/// A package fetched from a node and verified locally.
+#[derive(Debug, Clone)]
+pub struct Fetched {
+    /// SHA-256 of `bytes`, the content address.
+    pub hash: String,
+    /// The exact bytes the node served.
+    pub bytes: Vec<u8>,
+    pub package: SignedPackage,
+    /// The verified wasm.
+    pub wasm: Vec<u8>,
+}
+
+impl Node {
+    /// A client for the node at `base` (e.g. `https://nexus.univrs.io`).
+    pub fn new(base: &str, auth: Option<BasicAuth>) -> Self {
+        Self {
+            base: base.trim_end_matches('/').to_string(),
+            auth,
+            http: reqwest::Client::new(),
+            resolved: Default::default(),
+        }
     }
-    Ok(instance)
+
+    /// The base URL.
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    fn with_auth(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match &self.auth {
+            Some(a) => req.basic_auth(&a.user, Some(&a.password)),
+            None => req,
+        }
+    }
+
+    async fn send(&self, req: reqwest::RequestBuilder) -> Result<(reqwest::StatusCode, String)> {
+        let resp = req
+            .send()
+            .await
+            .with_context(|| format!("cannot reach node {}", self.base))?;
+        let status = resp.status();
+        Ok((status, resp.text().await?))
+    }
+
+    /// Publish package `bytes` (`POST /api/packages`, authenticated). The
+    /// package is verified locally first; the node's content address must
+    /// equal SHA-256 of the bytes sent. Returns the node's record and
+    /// whether it was newly stored.
+    pub async fn publish(&self, bytes: &[u8]) -> Result<(Published, bool)> {
+        SignedPackage::from_bytes(bytes)?
+            .verify()
+            .map_err(|e| anyhow::anyhow!("refusing to publish: {e:#}"))?;
+        let req = self
+            .http
+            .post(self.url("/api/packages"))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(bytes.to_vec());
+        let (status, body) = self.send(self.with_auth(req)).await?;
+        if !status.is_success() {
+            return Err(api_error(status, &body, self.auth.is_some()));
+        }
+        let published: Published =
+            serde_json::from_str(&body).with_context(|| format!("unexpected answer: {body}"))?;
+        let hash = content_hash(bytes);
+        if published.hash != hash {
+            bail!(
+                "node stored the package as {}, but its content hash is {hash}",
+                published.hash
+            );
+        }
+        Ok((published, status == reqwest::StatusCode::CREATED))
+    }
+
+    /// Resolve `author/name@version` to a content hash (public
+    /// `GET /api/packages/resolve`). Cached per client.
+    pub async fn resolve(&self, name: &str) -> Result<String> {
+        if let Some(h) = self.resolved.lock().unwrap().get(name) {
+            return Ok(h.clone());
+        }
+        let req = self
+            .http
+            .get(self.url("/api/packages/resolve"))
+            .query(&[("name", name)]);
+        let (status, body) = self.send(req).await?;
+        if status == reqwest::StatusCode::NOT_FOUND {
+            bail!("no Spirit named {name} is known to node {}", self.base);
+        }
+        if !status.is_success() {
+            return Err(api_error(status, &body, false));
+        }
+        let v: Value =
+            serde_json::from_str(&body).with_context(|| format!("unexpected answer: {body}"))?;
+        let hash = v["hash"]
+            .as_str()
+            .filter(|h| is_content_hash(h))
+            .with_context(|| format!("resolve answered no content hash: {body}"))?
+            .to_string();
+        self.resolved
+            .lock()
+            .unwrap()
+            .insert(name.to_string(), hash.clone());
+        Ok(hash)
+    }
+
+    /// Fetch a package by hash or name over the public read API and verify
+    /// it locally: SHA-256 of the bytes must be the hash, both signatures
+    /// must verify, and a package fetched by name must be that name. If the
+    /// node does not hold it and credentials are set, ask the node to pull
+    /// it from `providers` (then the announced providers) first.
+    pub async fn fetch(&self, target: &Target, providers: &[String]) -> Result<Fetched> {
+        let hash = match target {
+            Target::Hash(h) => h.clone(),
+            Target::Name(n) => self.resolve(n).await?,
+        };
+        let path = format!("/api/packages/{hash}");
+        let (mut status, mut body) = self.get_bytes(&path).await?;
+        if status == reqwest::StatusCode::NOT_FOUND && self.auth.is_some() {
+            let req = self
+                .http
+                .post(self.url("/api/packages/fetch"))
+                .json(&serde_json::json!({ "hash": hash, "from": providers }));
+            let (s, b) = self.send(self.with_auth(req)).await?;
+            if !s.is_success() {
+                let e = api_error(s, &b, true);
+                bail!(
+                    "node {} does not hold {hash} and could not pull it: {e}",
+                    self.base
+                );
+            }
+            (status, body) = self.get_bytes(&path).await?;
+        }
+        if status == reqwest::StatusCode::NOT_FOUND {
+            bail!(
+                "package {hash} is not stored on node {} (with `[publish] auth` set, vudo asks the node to pull it from its providers)",
+                self.base
+            );
+        }
+        if !status.is_success() {
+            return Err(api_error(status, &String::from_utf8_lossy(&body), false));
+        }
+        let got = content_hash(&body);
+        if got != hash {
+            bail!("tampered package: asked for {hash}, the bytes hash to {got}");
+        }
+        let package = SignedPackage::from_bytes(&body)?;
+        let wasm = package
+            .verify()
+            .map_err(|e| anyhow::anyhow!("tampered package: {e:#}"))?;
+        if let Target::Name(n) = target {
+            if !package.name().eq_ignore_ascii_case(n) {
+                bail!(
+                    "tampered name record: {n} resolved to a package for {}",
+                    package.name()
+                );
+            }
+        }
+        Ok(Fetched {
+            hash,
+            bytes: body,
+            package,
+            wasm,
+        })
+    }
+
+    async fn get_bytes(&self, path: &str) -> Result<(reqwest::StatusCode, Vec<u8>)> {
+        let resp = self
+            .http
+            .get(self.url(path))
+            .send()
+            .await
+            .with_context(|| format!("cannot reach node {}", self.base))?;
+        let status = resp.status();
+        Ok((status, resp.bytes().await?.to_vec()))
+    }
+
+    /// Summon a Spirit on the node (`POST /api/spirits`, authenticated):
+    /// it is resolved, fetched and run there. `Ok` only if the node ran it
+    /// to completion. A world Spirit is refused with a pointer to the
+    /// player (RFC 0004 C4).
+    pub async fn summon(&self, req: &Summon) -> Result<Instance> {
+        let mut body = serde_json::json!({ "entry": req.entry, "args": req.args });
+        let shown = match &req.target {
+            Target::Name(n) => {
+                body["name"] = Value::from(n.as_str());
+                n
+            }
+            Target::Hash(h) => {
+                body["hash"] = Value::from(h.as_str());
+                h
+            }
+        };
+        if let Some(f) = req.fuel {
+            body["fuel"] = Value::from(f);
+        }
+        let http = self.http.post(self.url("/api/spirits")).json(&body);
+        let (status, text) = self.send(self.with_auth(http)).await?;
+        if status == reqwest::StatusCode::UNPROCESSABLE_ENTITY {
+            let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+            match v["error"].as_str() {
+                Some("world_spirit_client_run") => bail!("{}", world_spirit_message(shown)),
+                Some("unsupported_abi") => {
+                    return Err(api_error(status, &text, self.auth.is_some()))
+                }
+                _ => {}
+            }
+        }
+        if status != reqwest::StatusCode::CREATED
+            && status != reqwest::StatusCode::UNPROCESSABLE_ENTITY
+        {
+            return Err(api_error(status, &text, self.auth.is_some()));
+        }
+        let instance: Instance =
+            serde_json::from_str(&text).with_context(|| format!("unexpected answer: {text}"))?;
+        if status != reqwest::StatusCode::CREATED || instance.state != "completed" {
+            bail!(
+                "Spirit {} ran on the node and failed: {}",
+                instance.id,
+                instance.error.as_deref().unwrap_or("unknown error")
+            );
+        }
+        Ok(instance)
+    }
 }
 
 #[cfg(test)]
@@ -363,12 +636,43 @@ mod tests {
         pkg.manifest.signature = None;
         // Port 9 (discard) on a reserved address: a network attempt would
         // fail with "cannot reach", not "refusing to publish".
-        let err = publish("http://127.0.0.1:9", &pkg.to_bytes().unwrap())
+        let err = Node::new("http://127.0.0.1:9", None)
+            .publish(&pkg.to_bytes().unwrap())
             .await
             .unwrap_err();
         assert!(
             format!("{err:#}").contains("refusing to publish"),
             "{err:#}"
         );
+    }
+
+    #[test]
+    fn basic_auth_parses_user_password_and_never_echoes_it() {
+        let a = BasicAuth::parse("alice:s3cr:et\n", "NEXUS_AUTH").unwrap();
+        assert_eq!(a.user, "alice");
+        assert_eq!(a.password, "s3cr:et");
+        assert!(!format!("{a:?}").contains("s3cr"));
+        let err = BasicAuth::parse("hunter2", "NEXUS_AUTH").unwrap_err();
+        assert!(err.to_string().contains("NEXUS_AUTH"), "{err}");
+        assert!(!err.to_string().contains("hunter2"), "{err}");
+    }
+
+    #[test]
+    fn world_spirits_are_detected_by_manifest_abi() {
+        let key = SigningKey::generate();
+        let mut m = manifest_for(&key);
+        assert!(!is_world_spirit(&m, WASM));
+        m.abi = Some(WORLD_ABI.into());
+        assert!(is_world_spirit(&m, WASM));
+    }
+
+    #[test]
+    fn play_urls_and_dht_keys() {
+        let name = format!("{}/w@0.1.0", "ab".repeat(32));
+        assert_eq!(
+            play_url(&name),
+            format!("https://vudo.univrs.io/play/{name}")
+        );
+        assert_eq!(dht_name_key(&name), format!("/dolos/spirit-name/{name}"));
     }
 }
