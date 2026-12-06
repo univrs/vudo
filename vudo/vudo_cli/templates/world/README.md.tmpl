@@ -11,6 +11,7 @@ vudo run                   # the [run] session; prints tick and state hash
 vudo run --ticks 600       # init + tick() x 600, headless
 vudo run --script tests/session.script.json --save-log session.vcil
 vudo run --replay session.vcil
+vudo serve --open          # play it in the browser at http://127.0.0.1:8686/
 ```
 
 Needs Rust via rustup (the pinned toolchain and the wasm32 target install

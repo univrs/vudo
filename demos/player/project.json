@@ -1,0 +1,51 @@
+{
+  "format": "vudo-player-project/1",
+  "name": "cube",
+  "version": "0.1.0",
+  "wasm": {
+    "url": "../cube/vendor/cube.wasm",
+    "file": "demos/cube/vendor/cube.wasm",
+    "sha256": "4756eb70bff874b5fddb3a47ceaca33016c3f0562e68b956cc1f421aa05564e1",
+    "bytes": 172307
+  },
+  "fixed_hz": 60,
+  "capabilities": [
+    "world_time",
+    "world_input",
+    "world_render"
+  ],
+  "sessions": [
+    {
+      "name": "run",
+      "from": "[run]",
+      "kind": "script",
+      "url": "session.script.json",
+      "file": "vudo/vudo_cli/templates/world/tests/session.script.json",
+      "golden": {
+        "tick": 634,
+        "state_hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d"
+      }
+    },
+    {
+      "name": "scripted-session",
+      "from": "[[test.golden]]",
+      "kind": "script",
+      "url": "session.script.json",
+      "file": "vudo/vudo_cli/templates/world/tests/session.script.json",
+      "golden": {
+        "tick": 634,
+        "state_hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d"
+      }
+    },
+    {
+      "name": "idle-600-ticks",
+      "from": "[[test.golden]]",
+      "kind": "ticks",
+      "count": 600,
+      "golden": {
+        "tick": 601,
+        "state_hash": "a3c13a1817f94adccbb0978255421626bdf70b6d0c7807ebca1f292d38a86b3f"
+      }
+    }
+  ]
+}

@@ -15,14 +15,23 @@
 //     "loading", ...) after the settle timeout, or no `.badge.ok` at all.
 // Screenshots go to DIR (default demos/.smoke/), uploaded as a CI artifact.
 //
+// World player pages (`window.__player`, demos/player and `vudo serve`)
+// must also finish their autoplayed vudo.toml session at its golden tick
+// and state hash with a GPU backend rendering. The `vudo-serve` page is the
+// real server: a world-template project with the vendored cube.wasm as its
+// build output, served by the `vudo` binary from $VUDO_BIN or
+// vudo/target/{debug,release}/vudo. Without a binary that page is skipped
+// (SMOKE_REQUIRE_VUDO=1 makes that a failure).
+//
 // Playwright: `playwright` or `playwright-core` from demos/node_modules
 // (`npm --prefix demos ci`), else $PLAYWRIGHT_DIR, else the shared install
 // at ~/repos/tools/playwright (local machines only).
 
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { DEMOS_DIR, demoDirs, loadDemo } from './build-catalog.mjs';
 
@@ -76,6 +85,37 @@ function serve() {
   }));
 }
 
+/**
+ * `vudo serve` on a world-template project whose build output is the
+ * vendored cube.wasm. @returns {Promise<{url:string, close:() => void}|string>} a reason string when skipped
+ */
+async function vudoServe() {
+  const root = join(DEMOS_DIR, '..');
+  const bins = process.env.VUDO_BIN ? [process.env.VUDO_BIN]
+    : ['debug', 'release'].map((p) => join(root, 'vudo/target', p, 'vudo')).filter((b) => existsSync(b)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  const bin = bins[0];
+  if (!bin || !existsSync(bin)) return 'no vudo binary (set VUDO_BIN or `cargo build -p vudo_cli` in vudo/)';
+  const tmp = mkdtempSync(join(tmpdir(), 'vudo-serve-smoke-'));
+  const env = { ...process.env, HOME: tmp };
+  if (spawnSync(bin, ['serve', '--help'], { env }).status !== 0) return `${bin} has no \`serve\` command (stale build?)`;
+  const made = spawnSync(bin, ['new', 'served-world', '--template', 'world'], { cwd: tmp, env, encoding: 'utf8' });
+  if (made.status !== 0) throw new Error(`vudo new failed: ${made.stderr}`);
+  const proj = join(tmp, 'served-world');
+  copyFileSync(join(DEMOS_DIR, 'cube/vendor/cube.wasm'), join(proj, 'served-world.wasm'));
+  const child = spawn(bin, ['serve', '--port', '0'], { cwd: proj, env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const url = await new Promise((ok, fail) => {
+    let out = '';
+    child.stdout.on('data', (d) => {
+      out += d;
+      const m = /http:\/\/127\.0\.0\.1:\d+\//.exec(out);
+      if (m) ok(m[0]);
+    });
+    child.on('exit', (c) => fail(new Error(`vudo serve exited (${c}):\n${out}`)));
+  });
+  console.log(`vudo-serve: ${bin} serving ${proj} at ${url}`);
+  return { url, close: () => { child.kill(); rmSync(tmp, { recursive: true, force: true }); } };
+}
+
 const chromium = await loadChromium();
 mkdirSync(outDir, { recursive: true });
 const srv = await serve();
@@ -91,6 +131,18 @@ for (const dir of demoDirs()) {
   if (!meta || errors.length) { pages.push({ name: dir, url: '' }); continue; }
   pages.push({ name: dir, url: `${srv.url}${dir}/${meta.entry}?backend=webgl2` });
 }
+/** @type {{url:string, close:() => void}|null} */
+let served = null;
+if (!only.length || only.includes('vudo-serve')) {
+  const v = await vudoServe();
+  if (typeof v === 'string') {
+    console.log(`SKIP  vudo-serve: ${v}`);
+    if (process.env.SMOKE_REQUIRE_VUDO === '1') pages.push({ name: 'vudo-serve', url: '' });
+  } else {
+    served = v;
+    pages.push({ name: 'vudo-serve', url: `${v.url}?backend=webgl2` });
+  }
+}
 
 /** @type {{name:string, ok:boolean, badges:string, problems:string[]}[]} */
 const results = [];
@@ -98,7 +150,7 @@ for (const pg of pages.filter((p) => !only.length || only.includes(p.name))) {
   /** @type {string[]} */
   const problems = [];
   if (!pg.url) {
-    results.push({ name: pg.name, ok: false, badges: '-', problems: ['invalid or missing demo.json (see build-catalog --check)'] });
+    results.push({ name: pg.name, ok: false, badges: '-', problems: [pg.name === 'vudo-serve' ? 'no vudo binary (SMOKE_REQUIRE_VUDO=1)' : 'invalid or missing demo.json (see build-catalog --check)'] });
     continue;
   }
   const pageT0 = Date.now();
@@ -163,6 +215,22 @@ for (const pg of pages.filter((p) => !only.length || only.includes(p.name))) {
     const resp = await page.goto(pg.url, { waitUntil: 'load', timeout: 30_000 });
     if (!resp || !resp.ok()) problems.push(`entry returned ${resp?.status()}`);
     const b = await judge('dark');
+    // World player: the autoplayed session ends on its golden, rendered.
+    const pl = await page.evaluate(() => {
+      const p = /** @type {any} */ (window).__player;
+      if (!p) return null;
+      const s = p.session;
+      return { session: s, golden: p.project.sessions.find((/** @type {any} */ x) => x.name === s?.name)?.golden ?? null, backend: p.backend, headless: p.headless };
+    });
+    if (pl) {
+      const s = pl.session, g = pl.golden;
+      if (!s || !s.done) problems.push('player: autoplayed session did not finish');
+      else if (!g) problems.push(`player: session ${s.name} has no golden`);
+      else if (s.hash !== g.state_hash || (g.tick != null && s.tick !== g.tick)) problems.push(`player: ${s.name} reached ${s.hash} @ ${s.tick}, golden ${g.state_hash} @ ${g.tick}`);
+      if (pl.backend === 'none') problems.push('player: no GPU backend; the session must replay with rendering on');
+      if (!pl.headless.length || pl.headless.some((/** @type {any} */ h) => !h.ok)) problems.push(`player: headless goldens ${JSON.stringify(pl.headless)}`);
+      if (s?.done) console.log(`${pg.name}: session ${s.name} -> ${s.hash.slice(0, 16)} @ tick ${s.tick} on ${pl.backend}; headless ${pl.headless.map((/** @type {any} */ h) => `${h.name} ${h.ok ? 'ok' : 'FAIL'}`).join(', ')}`);
+    }
     if (await page.$('.theme-toggle')) {
       await page.click('.theme-toggle');
       await page.waitForTimeout(400);
@@ -181,6 +249,7 @@ for (const pg of pages.filter((p) => !only.length || only.includes(p.name))) {
 
 await browser.close();
 srv.close();
+served?.close();
 
 const w = Math.max(...results.map((r) => r.name.length));
 console.log(`\n${'page'.padEnd(w)}  result  badges`);

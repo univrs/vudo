@@ -57,6 +57,9 @@ enum Commands {
     /// Run Spirit tests
     Test(TestArgs),
 
+    /// Play the project's world Spirit in a local browser player
+    Serve(ServeArgs),
+
     /// Package Spirit for distribution
     Pack(PackArgs),
 
@@ -131,6 +134,7 @@ async fn main() -> Result<()> {
         Commands::Build(args) => commands::build::execute(args, &config).await,
         Commands::Run(args) => commands::run::execute(args, &config).await,
         Commands::Test(args) => commands::test::execute(args, &config).await,
+        Commands::Serve(args) => commands::serve::execute(args, &config).await,
         Commands::Pack(args) => commands::pack::execute(args, &config).await,
         Commands::Sign(args) => commands::sign::execute(args, &config).await,
         Commands::Publish(args) => commands::publish::execute(args, &config).await,

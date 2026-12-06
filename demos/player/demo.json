@@ -1,0 +1,12 @@
+{
+  "id": "player",
+  "title": "World player (vudo serve)",
+  "summary": "The page vudo serve embeds: a world Spirit with WebGPU/WebGL2, live input, HUD hash, inspector and timeline, and the vudo.toml sessions replayed rendered against their goldens.",
+  "spirit": "cube",
+  "phase": "P5",
+  "rfc": ["§3.5", "§8", "§11.2", "§14"],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 50,
+  "tags": ["player", "vudo-serve", "webgpu", "webgl2", "replay", "inspector", "time-travel"]
+}

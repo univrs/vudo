@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VUDO player</title>
+  <link rel="icon" href="https://shine.univrs.io/static/hero-sun-v2.webp">
+  <link rel="stylesheet" href="../_shared/soul.css">
+  <style>
+    .page { max-width: 1360px; }
+    .stage-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; }
+    @media (max-width: 1040px) { .stage-grid { grid-template-columns: 1fr; } }
+    .stage { position: relative; aspect-ratio: 16 / 9; width: 100%; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: var(--bg-soft); }
+    .stage canvas { display: block; width: 100%; height: 100%; outline: none; cursor: grab; touch-action: none; }
+    .stage canvas:focus-visible { box-shadow: inset 0 0 0 1px var(--gold); }
+    .stage .veil { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 6px;
+      background: rgba(8, 8, 8, 0.55); color: var(--gold-bright); font-family: var(--label); letter-spacing: .14em; text-transform: uppercase; font-size: 14px; pointer-events: none; text-align: center; }
+    [data-theme='light'] .stage .veil { background: rgba(250, 248, 240, 0.6); color: var(--gold-dark); }
+    .stage.frozen .veil { display: flex; }
+    .stage .tag { position: absolute; top: 8px; left: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--text-muted); pointer-events: none; }
+    .stage .mode { position: absolute; top: 8px; right: 10px; font-family: var(--label); font-size: 11px; letter-spacing: .12em; color: var(--gold-bright); pointer-events: none; }
+    .stage .progress { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--gold); width: 0; pointer-events: none; }
+    .hash { font-family: var(--mono); font-size: 12px; color: var(--gold-bright); word-break: break-all; }
+    .big { font-family: var(--display); font-size: 28px; color: var(--gold); line-height: 1; }
+    .stat { display: flex; flex-direction: column; gap: 2px; min-width: 78px; }
+    .stat .k { font-family: var(--label); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+    .stats { display: flex; gap: 16px; flex-wrap: wrap; margin: 4px 0 10px; }
+    .hud { display: flex; flex-direction: column; gap: 12px; }
+    .hud .panel { padding: 12px 14px; }
+    select { font-family: var(--serif); font-size: 15px; background: var(--bg-soft); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 4px 8px; }
+    .controls { margin-top: 10px; }
+    .controls .btn.on { border-color: var(--bad); color: var(--bad); }
+    table.data td { padding: 2px 6px; font-size: 13px; vertical-align: top; }
+    table.sessions td:nth-child(2) { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+    table.caps td:last-child { font-family: var(--mono); font-size: 12px; text-align: right; }
+    .st-GRANTED { color: var(--ok); } .st-DENIED, .st-UNAVAILABLE { color: var(--bad); } .st-REGISTERED, .st-IMPLEMENTED { color: var(--text-muted); }
+    .help { font-size: 14px; color: var(--text-dim); }
+    .help kbd { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--border); border-radius: 2px; padding: 0 4px; }
+    .ents { max-height: 220px; overflow: auto; font-family: var(--mono); font-size: 12px; border: 1px solid var(--border-dim); border-radius: 3px; }
+    .ents div { padding: 1px 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+    .ents div:hover { background: rgba(232, 194, 90, 0.08); }
+    .ents div.sel { color: var(--gold-bright); background: rgba(232, 194, 90, 0.14); }
+    .ents .meta { color: var(--text-muted); }
+    #tl { width: 100%; accent-color: var(--gold); }
+    .empty { color: var(--text-muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <canvas id="mycelium-canvas" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="page">
+    <header class="topbar">
+      <img src="https://shine.univrs.io/static/hero-sun-v2.webp" alt="SunLion">
+      <div class="crumbs" id="crumbs">VUDO player</div>
+      <div class="spacer"></div>
+      <button class="btn theme-toggle" type="button">Light</button>
+    </header>
+
+    <h1 id="title">World player</h1>
+    <p class="lede">The project's world Spirit in the browser <code>vudo_world_v1</code> host: WebGPU, or WebGL2 when WebGPU is missing,
+      live input, the committed state hash every frame, and the <code>vudo.toml</code> sessions replayed on a manual clock against
+      their goldens, exactly as <code>vudo test</code> drives them. RFC 0004 D1c; RFC 0003 §3.5, §8, §11.2, §14.</p>
+
+    <div class="stage-grid">
+      <section>
+        <div class="stage" id="stage">
+          <canvas id="view" tabindex="0" aria-label="Spirit render surface"></canvas>
+          <div class="tag" id="tag">-</div>
+          <div class="mode" id="mode"></div>
+          <div class="progress" id="progress"></div>
+          <div class="veil"><span id="veil-title">render denied</span><small>the Spirit keeps ticking; the hash keeps advancing</small></div>
+        </div>
+        <div class="row controls">
+          <button class="btn primary" id="live">Play live</button>
+          <label class="muted" for="session">session</label><select id="session"></select>
+          <button class="btn primary" id="play">Replay session</button>
+          <label class="muted" for="speed">speed</label>
+          <select id="speed"><option value="1">1×</option><option value="4">4×</option><option value="max">max</option></select>
+        </div>
+        <div class="row controls">
+          <button class="btn" id="render-toggle">Deny render</button>
+          <label class="muted" for="backend">backend</label>
+          <select id="backend">
+            <option value="auto">auto (WebGPU, else WebGL2)</option>
+            <option value="webgpu">WebGPU only</option>
+            <option value="webgl2">WebGL2 only</option>
+            <option value="none">none (no GPU)</option>
+          </select>
+        </div>
+        <p class="help" style="margin-top:8px">Live: click the view to focus it, then use the keys and pointer the Spirit reads
+          (the template cube: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows move, drag orbits, wheel zooms). Every event becomes an
+          InputEvent v1 record in <code>host_input_poll</code>'s queue. Sessions take no live input.</p>
+
+        <section class="panel" id="tl-panel" hidden style="margin-top:12px">
+          <h2>Timeline <span class="badge idle" id="tl-badge">live</span></h2>
+          <input type="range" id="tl" min="0" max="0" value="0" aria-label="travel to tick">
+          <div class="row controls">
+            <button class="btn" id="tl-back60">◀ 60</button>
+            <button class="btn" id="tl-back1">◀ 1</button>
+            <button class="btn" id="tl-fwd1">1 ▶</button>
+            <button class="btn" id="tl-return" disabled>Resume</button>
+          </div>
+          <dl class="kv">
+            <dt>recorded</dt><dd id="tl-sub">-</dd>
+            <dt>travel</dt><dd id="tl-read">drag the slider to travel to a past tick</dd>
+            <dt>reached</dt><dd class="hash" id="tl-reached">-</dd>
+            <dt>recorded hash</dt><dd class="hash" id="tl-recorded">-</dd>
+          </dl>
+        </section>
+      </section>
+
+      <aside class="hud">
+        <section class="panel">
+          <h2>World <span class="badge idle" id="world-badge">loading</span></h2>
+          <div class="stats">
+            <div class="stat"><span class="k">tick</span><span class="big" id="tick">-</span></div>
+            <div class="stat"><span class="k">fps</span><span class="big" id="fps">-</span></div>
+            <div class="stat"><span class="k">ticks/s</span><span class="big" id="tps">-</span></div>
+          </div>
+          <dl class="kv">
+            <dt>state hash</dt><dd class="hash" id="hash">-</dd>
+            <dt>spirit</dt><dd id="spirit-info">-</dd>
+            <dt>wasm</dt><dd id="wasm-info">-</dd>
+            <dt>clock</dt><dd id="clock-info">-</dd>
+          </dl>
+        </section>
+
+        <section class="panel">
+          <h2>Session <span class="badge idle" id="session-badge">not played</span></h2>
+          <dl class="kv">
+            <dt>playing</dt><dd id="sess-info">-</dd>
+            <dt>golden</dt><dd class="hash" id="sess-golden">-</dd>
+            <dt>reached</dt><dd class="hash" id="sess-reached">-</dd>
+          </dl>
+          <table class="data sessions" style="margin-top:8px"><tbody id="sessions"></tbody></table>
+          <p class="empty" id="no-sessions" hidden>No sessions: add <code>[run]</code> or <code>[[test.golden]]</code> to <code>vudo.toml</code>.</p>
+        </section>
+
+        <section class="panel">
+          <h2>Renderer <span class="badge idle" id="render-badge">-</span></h2>
+          <dl class="kv">
+            <dt>backend</dt><dd id="backend-info">-</dd>
+            <dt>adapter</dt><dd id="adapter-info">-</dd>
+            <dt>surface</dt><dd id="surface-info">-</dd>
+            <dt>packets</dt><dd id="packet-info">-</dd>
+          </dl>
+        </section>
+
+        <section class="panel">
+          <h2>Capabilities</h2>
+          <table class="data caps"><tbody id="caps"></tbody></table>
+        </section>
+
+        <section class="panel" id="insp-panel" hidden>
+          <h2>Inspector <span class="badge idle" id="insp-badge">none</span></h2>
+          <div class="ents" id="ents"></div>
+          <dl class="kv" id="ent-detail" style="margin-top:8px"></dl>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel" style="margin-top:16px">
+      <h2>Log</h2>
+      <div class="log" id="log"></div>
+    </section>
+
+    <footer class="foot" id="foot">
+      In a world project: <code>vudo serve</code> (<code>--port 8686</code>, <code>--open</code>, <code>--wasm FILE</code>) serves this page on
+      127.0.0.1 with the project's wasm and <code>vudo.toml</code> sessions. The page and host are <code>demos/player/</code> and
+      <code>demos/_shared/</code>, embedded in the <code>vudo</code> binary. Headless oracle: <code>node demos/player/run.mjs</code>.
+    </footer>
+  </main>
+
+  <script type="module" src="./player.js"></script>
+</body>
+</html>
