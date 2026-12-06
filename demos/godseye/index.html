@@ -24,10 +24,11 @@
 
     <div class="title-row">
       <h1>God's Eye</h1>
-      <p class="lede">One seeded star system, from a 1 m avatar to 10<sup>10</sup> m, in i64 sectors of 1024 m. The tick, entity count, state hash, camera
+      <p class="lede">Three primitive worlds on one browser host: the <b>orrery</b> (default) and the <b>cube</b> (<code>world.dol</code> + Rust) and <b>hello-dol</b>
+        (written entirely in DOL). The orrery is one seeded star system, from a 1 m avatar to 10<sup>10</sup> m, in i64 sectors of 1024 m. The tick, entity count, state hash, camera
         sector and local position and the WorldId come from the guest's own exports (<code>world_tick</code>, <code>state_hash_ptr</code>, <code>inspect</code>,
         <code>world_id_ptr</code>); time travel uses <code>snapshot</code>, <code>restore</code> and <code>set_replay</code>. The fps, zoom, precision and timings
-        are this page's own measurements. RFC 0003 §3.5 · §8 · §9.2 · §11.2 · §12 · §14 (P5).</p>
+        are this page's own measurements. A world that does not export one of these says so. RFC 0003 §3.5 · §8 · §9.2 · §11.2 · §12 · §14 (P5).</p>
     </div>
 
     <div class="deck">
@@ -43,7 +44,7 @@
             </div>
             <div class="hline"><span class="k">hash</span><span class="v hash" id="h-hash">-</span></div>
             <div class="hline"><span class="k">agrees</span><span class="v agree"><span class="badge idle" id="oracle-badge">headless oracle</span>
-              <span class="badge idle slot-off" id="nexus-badge" aria-disabled="true" title="Not checked. N4 is live on nexus (prod-2026-12-05-n4), but a node run is capped at 50,000,000 fuel and an orrery frame peaks near 2.4e8, so the orrery cannot run on a node. Comparing with a node waits for a vudo summon world mode. This page never calls nexus.">matches nexus: n/a (fuel cap, N4)</span></span></div>
+              <span class="badge idle" id="nexus-badge" title="Compared with recorded node runs (nexus-runs.json). This page never calls nexus.">nexus</span></span></div>
             <div class="hline"><span class="k">cam sector</span><span class="v" id="h-sector">-</span></div>
             <div class="hline"><span class="k">cam local</span><span class="v" id="h-local">-</span></div>
             <div class="hline"><span class="k">precision</span><span class="v" id="h-prec">-</span></div>
@@ -95,7 +96,7 @@
             <dt>WorldId</dt><dd class="hash" id="pv-world">-</dd>
             <dt>check</dt><dd id="pv-world-check">-</dd>
           </dl>
-          <h3 class="pv-h">From the build <small><code>build-info.json</code>, written by <code>demos/revendor.mjs</code></small></h3>
+          <h3 class="pv-h">From the build <small><code id="pv-info-file">build-info.json</code>, written by <code>demos/revendor.mjs</code></small></h3>
           <dl class="kv">
             <dt>DOL</dt><dd id="pv-dol">-</dd>
             <dt>dol commit</dt><dd id="pv-commit">-</dd>
@@ -108,7 +109,7 @@
           <dl class="kv">
             <dt>loaded sha256</dt><dd class="hash" id="pv-sha-loaded">-</dd>
             <dt>oracle</dt><dd id="pv-oracle">-</dd>
-            <dt>nexus</dt><dd class="muted" id="pv-nexus">Not checked. N4 is live (prod-2026-12-05-n4), but a node run is capped at 50,000,000 fuel and an orrery frame peaks near 2.4·10<sup>8</sup>, so the orrery cannot run on a node. Comparing with a node waits for a <code>vudo summon</code> world mode.</dd>
+            <dt>nexus</dt><dd id="pv-nexus">-</dd>
           </dl>
         </section>
 
@@ -120,13 +121,14 @@
           </div>
           <div class="row toggles" id="toggles"></div>
           <div class="row">
-            <label class="muted small" for="guest">guest</label><select id="guest"></select>
+            <label class="muted small" for="guest">world</label><select id="guest"></select>
           </div>
           <div class="row">
             <label class="muted small" for="session">session</label>
             <select id="session">
               <option value="live">live (your input)</option>
               <option value="oracle">oracle: the scripted session run.mjs checks</option>
+              <option value="ticks">ticks: init + tick() to 600 (idle oracle, vudo summon --ticks)</option>
             </select>
           </div>
           <div class="row">
@@ -155,7 +157,7 @@
     </section>
 
     <footer class="foot">
-      Headless oracle: <code>node demos/godseye/run.mjs</code> (fixture <code>oracle.json</code>, see <code>NOTE.md</code>). Shared modules: <code>_shared/overlay.js</code> (grid, trails, labels,
+      Headless oracle: <code>node demos/godseye/run.mjs</code> (fixtures <code>oracle.json</code>, <code>oracle-cube.json</code>, <code>oracle-hello-dol.json</code>; node runs <code>nexus-runs.json</code>; see <code>NOTE.md</code>). Shared modules: <code>_shared/overlay.js</code> (grid, trails, labels,
       scale bar, minimap), <code>_shared/inspector.js</code> (InspectorFrame v1), <code>_shared/timeline.js</code> (snapshots, time travel),
       <code>_shared/spirit-run.js</code>, renderers <code>gpu-webgpu.js</code> / <code>gpu-webgl2.js</code> (instanced, <code>gpu-shaders.js</code>).
     </footer>

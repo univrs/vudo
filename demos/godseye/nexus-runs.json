@@ -1,0 +1,54 @@
+{
+  "note": "Recorded world runs on a nexus node (RFC 0004 N4, `vudo summon`), committed as a fixture. The page and the runner never call nexus: the instance API needs auth. run.mjs checks every run against the goldens, the headless oracle fixtures and the vendored wasm. The page's \"matches nexus\" badge is green only when it reaches a run's tick in the same session with the same wasm (sha256) and the same state hash. A run with `dol_commit` is tied to the wasm and goldens of that univrs-dol commit; it stays as history after the world changes, and a newer vendored build shows \"no node run for this build yet\" until its own run is recorded. Fields left null were not recorded with the run.",
+  "node": "https://nexus.univrs.io",
+  "play": "https://vudo.univrs.io/play/",
+  "runs": [
+    {
+      "world": "cube",
+      "package": {
+        "name": "cube",
+        "version": "0.1.0",
+        "hash": "559d693526ecdf76b3fadbae7426047ec9c468d2c13f89c0a55a991fdf36aec1"
+      },
+      "author": "126a7b4e7c4594d3d50068dabf8448e53b7c2076ba6dd114fcd06892ea0b948c",
+      "wasm_sha256": "9d7016e1d6e59f709ac7e0a4c3b591affa6f56a228d847e12e133c0ad47d016b",
+      "wasm_size": 148764,
+      "wasm_build": "`vudo new --template world` at univrs/vudo 7035c8c, built by `vudo build` (the world template's cube, Rust). Not the dol cube.wasm this page vendors: the template predates world_id_ptr (univrs/dol#78). The sha256 is of the `wasm` field of the published cube.signed.spirit, whose sha256 is the package hash.",
+      "session": "scripted",
+      "session_desc": "the template's vudo.toml [run] script tests/session.script.json: the cube scripted session (dol spirit_cube.rs script(0), cube/scripts.js cubeScript(0))",
+      "tag": "prod-2026-12-05-n4b",
+      "instance": "1b5dc9de-97b6-4cda-9045-1067174ad656",
+      "tick": 634,
+      "state_hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+      "fuel": 21764988,
+      "date": "2026-12-06"
+    },
+    {
+      "world": "hello-dol",
+      "package": {
+        "name": "hello-dol",
+        "version": "0.1.0",
+        "hash": "87e7d8e2178e4204a8699ec376da7f455570b3a39163508360e77bc2add9b216"
+      },
+      "author": "126a7b4e7c4594d3d50068dabf8448e53b7c2076ba6dd114fcd06892ea0b948c",
+      "wasm_sha256": "1c67ecadc808860a77177117e691986b4f80e67fff20dff2115d9950c8b80cac",
+      "wasm_size": 3036,
+      "wasm_build": "univrs-dol worlds/spirits/hello-dol/hello.wasm at dol_commit (hello.dol compiled by dol, no Rust; hello-dol 0.1.0, \"hello-dol digest v0\" state hash).",
+      "dol_commit": "16edcca453d2c7b4580989fed857f4e4b56063f3",
+      "session": "ticks",
+      "session_desc": "init, then tick() x 600 (`vudo summon --ticks 600`)",
+      "tag": null,
+      "instance": null,
+      "tick": 600,
+      "state_hash": "4a077a2dc5a916ba517f8ab5e9a64d6d0f32836ac2105341f4bc2a1bc915845a",
+      "fuel": 75955,
+      "date": "2026-12-06"
+    }
+  ],
+  "not_run": [
+    {
+      "world": "orrery",
+      "reason": "not run on a node: one orrery frame peaks near 2.4e8 fuel, over the 50,000,000 per-run fuel cap"
+    }
+  ]
+}

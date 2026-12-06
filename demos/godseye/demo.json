@@ -1,7 +1,7 @@
 {
   "id": "godseye",
   "title": "God's Eye",
-  "summary": "A seeded star system from a 1 m avatar to 10^10 m in i64 sectors: instanced rendering, sector grid, orbit trails, inspector and deterministic time travel, all read from the guest's own exports.",
+  "summary": "Three primitive worlds on one host: the orrery (a star system from 1 m to 10^10 m in i64 sectors, with inspector and time travel), the cube, and hello-dol, written entirely in DOL. Per-world provenance, oracle and nexus runs.",
   "spirit": "orrery",
   "phase": "P5",
   "rfc": [
