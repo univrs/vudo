@@ -17,10 +17,17 @@
 //     InspectorFrame entity lands on its RenderPacket item, grid steps;
 //   * instanced batching groups by (mesh, material) and keeps every item;
 //   * for a vendored real guest, the final hash equals the dol golden and
-//     its InspectorFrame at the golden tick hashes to the dol digest.
+//     its InspectorFrame at the golden tick hashes to the dol digest;
+//   * world_id_ptr (optional export) equals the VCIL header's WorldId, and
+//     build-info.json agrees with vendor.lock.json and the wasm;
+//   * oracle.json (the page's "matches headless oracle" badge) equals a
+//     fresh headless run: scripted and idle sessions, and the same final
+//     hash with and without camera input and inspector calls.
 // Exits non-zero on any failure and writes last-run.json.
 //
-//   node demos/godseye/run.mjs [--guest <id>]
+//   node demos/godseye/run.mjs [--guest <id>] [--write-oracle]
+//   --write-oracle  regenerate oracle.json on purpose (after a re-vendor);
+//                   review the diff like any golden.
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -32,14 +39,16 @@ import { parseInspectorFrame, interpolateFrame, deltaM, relToSector, entityKey, 
 import { overlayCamera, project, gridStep, scaleBar, precisionBudget, floorDiv, Trails } from '../_shared/overlay.js';
 import { decodePacket, decodeMesh, buildBatches, frameUniforms, matchItem, viewEye, meshRadius, perspectivePlanes, INSTANCE_FLOATS, FRAME_FLOATS } from '../_shared/gpu-common.js';
 import { WorldHost, CapabilityPolicy, ManualClock, defaultConfig, STATUS } from '../_shared/vudo-host.js';
-import { checkVendored } from '../_shared/vendor-check.mjs';
+import { checkVendored, checkDolLinks, dolLinksIn } from '../_shared/vendor-check.mjs';
 import { sha256, hex } from '../_shared/sha256.js';
 import { GUESTS, DEFAULT_GUEST } from './guests.js';
 import { godseyeScript, orreryScript, ORRERY, KEY } from './scripts.js';
+import { oracleVerdict, oracleHash, vcilIdle, vcilWorldId } from './oracle.js';
 
 const S = STATUS;
 const here = dirname(fileURLToPath(import.meta.url));
 const argGuest = process.argv.includes('--guest') ? process.argv[process.argv.indexOf('--guest') + 1] : null;
+const writeOracle = process.argv.includes('--write-oracle');
 
 /** @type {{name:string, ok:boolean, detail:string}[]} */
 const checks = [];
@@ -56,6 +65,30 @@ if (existsSync(join(here, 'vendor.lock.json'))) {
   const drift = checkVendored(here);
   for (const r of drift.rows) check(`drift ${r.file}`, r.ok, r.detail);
   if (!drift.dolFound) console.log(`SKIP  univrs-dol not found at ${drift.dolDir}; source drift unchecked`);
+  // Links into univrs-dol from build-info.json (the page's Provenance panel)
+  // and NOTE.md must resolve at the commit they name, so they cannot rot.
+  // Links to the Spirits and the ABI must be pinned to the vendored commit.
+  const lock = JSON.parse(readFileSync(join(here, 'vendor.lock.json'), 'utf8'));
+  const info = existsSync(join(here, 'build-info.json')) ? JSON.parse(readFileSync(join(here, 'build-info.json'), 'utf8')) : null;
+  const note = existsSync(join(here, 'NOTE.md')) ? readFileSync(join(here, 'NOTE.md'), 'utf8') : '';
+  const cubeLock = JSON.parse(readFileSync(join(here, '../cube/vendor.lock.json'), 'utf8'));
+  const noteLinks = dolLinksIn(note);
+  const pinned = noteLinks.filter((l) => /^worlds\/(spirits|abi)\//.test(l.path));
+  const badPins = pinned.filter((l) => l.ref !== (l.path.startsWith('worlds/spirits/cube') ? cubeLock.source_commit : lock.source_commit));
+  check('NOTE.md: Spirit and ABI links pinned to the vendored commit', noteLinks.length > 5 && pinned.length >= 3 && badPins.length === 0,
+    badPins.length ? `not pinned: ${badPins.map((l) => `${l.ref.slice(0, 7)}:${l.path}`).join(', ')}` : `${pinned.length} pinned of ${noteLinks.length} univrs-dol links`);
+  if (drift.dolFound) {
+    const srcLinks = info ? Object.values(info.sources ?? {}).map((p) => ({ ref: info.dol_commit, path: String(p) })) : [];
+    for (const [name, links] of /** @type {[string, any[]][]} */ ([['build-info.json sources', srcLinks], ['NOTE.md links', noteLinks]])) {
+      const rows = checkDolLinks(drift.dolDir, links);
+      const bad = rows.filter((r) => !r.ok);
+      const warn = rows.filter((r) => r.ok && r.detail.startsWith('WARN'));
+      check(`links: ${name} resolve in univrs-dol`, rows.length > 0 && bad.length === 0, bad.length ? bad.map((r) => `${r.file}: ${r.detail}`).join('; ') : `${rows.length} links${warn.length ? `, WARN ${warn.length} checked in the working tree only` : ''}`);
+    }
+    // negative: a path that does not exist is caught
+    const neg = checkDolLinks(drift.dolDir, [{ ref: lock.source_commit, path: 'worlds/spirits/orrery/no-such.dol' }, { ref: 'main', path: 'worlds/RFC/0004-spirit-developer-path.md', anchor: 'no-such-heading' }]);
+    check('negative: links to a missing file or heading are caught', neg.every((r) => !r.ok), neg.map((r) => r.detail).join('; '));
+  } else console.log('SKIP  univrs-dol not found; NOTE.md / build-info.json links unchecked');
 }
 try {
   execFileSync('cargo', ['--version'], { stdio: 'ignore' });
@@ -379,6 +412,8 @@ for (const guest of only) {
   }
 
   const sameLog = (/** @type {SpiritRun} */ a, /** @type {SpiritRun} */ b) => Buffer.compare(Buffer.from(/** @type {Uint8Array} */ (a.kernelLog())), Buffer.from(/** @type {Uint8Array} */ (b.kernelLog()))) === 0;
+  /** Final hash of each presentation variant of the scripted session (oracle.json `presentation`). @type {Record<string, string>} */
+  const presentation = { scripted: A.hash };
   if (isOrrery) {
     // dol o06: wheel, God view, pitch drags while walking, yaw drags while
     // standing, set_focus and inspect never change the hash or the log.
@@ -388,8 +423,24 @@ for (const guest of only) {
       const moved = view(L).some((x, k) => x !== view(A)[k]);
       check(`${P} camera look variant ${look}: same hash and VCIL log`, L.hash === A.hash && sameLog(L.run, A.run) && moved && L.focusStatuses.every((s) => s === 0),
         `${L.inspected} inspect(), ${L.focusStatuses.length} set_focus, view at frame 640 ${moved ? 'differs' : 'SAME'}`);
+      presentation[`look_${look}`] = L.hash;
       L.run.dispose();
     }
+    // (C) The same session with NO camera input and no inspector calls: keep
+    // only authoritative input (W/A/S/D/Shift, focus loss, and the orbit at
+    // frames 99..121 that sets the walking heading); drop the wheel, God
+    // view, pans, follow. Same hash and log as the session with them, and as
+    // every look variant above.
+    const MOVE_KEYS = new Set([KEY.W, KEY.A, KEY.S, KEY.D, 0xe1]);
+    const authoritative = (/** @type {any} */ e) => ((e.kind === 1 || e.kind === 2) && MOVE_KEYS.has(e.code)) || e.kind === 7;
+    const bare = await scenario({ script: orreryScript(0).map((st, f) => (f >= 99 && f <= 121 ? st : { ...st, events: st.events.filter(authoritative) })) });
+    const dropped = orreryScript(0).reduce((n, st, f) => n + (f >= 99 && f <= 121 ? 0 : st.events.filter((e) => !authoritative(e)).length), 0);
+    const bareView = Array.from(decodePacket(bare.host.submittedPackets()[640].bytes).view);
+    const aView = Array.from(decodePacket(A.host.submittedPackets()[640].bytes).view);
+    check(`${P} (C) no camera input, no inspector calls: same hash and VCIL log`, bare.hash === A.hash && bare.tick === A.tick && sameLog(bare.run, A.run) && bare.inspected === 0 && bareView.some((x, k) => x !== aView[k]),
+      `${dropped} camera-only events dropped, 0 set_focus/inspect; ${short(bare.hash)} == ${short(A.hash)} @ ${bare.tick}; view at frame 640 differs`);
+    presentation.without_camera_or_inspector = bare.hash;
+    bare.run.dispose();
     // Contract: the camera heading is quantized into the logged Move, so yaw
     // while walking does steer. Dropping the orbit at frames 99..121 changes it.
     const NO = await scenario({ script: orreryScript(0).map((st, f) => (f >= 99 && f <= 121 ? { ...st, events: [] } : st)) });
@@ -530,7 +581,106 @@ for (const guest of only) {
     check(`${P} golden ${guest.inspectorGolden.file}`, actual === expected, actual === expected ? `sha256 ${actual}` : `got ${actual}, want ${expected}`);
     o.dispose();
   }
-  perGuest[guest.id] = { path: guest.path, sha256: hex(sha256(bytes)), stand_in: !!guest.stand_in, frames: FR, ticks: A.tick, items, live_hash: A.hash, replay_hash: R.hash, render_denied_hash: B.hash, snapshots: tl.snapshots.length, golden, inspector_golden: inspectorGolden };
+  // Provenance: world_id_ptr (optional export) and build-info.json
+  {
+    const wid = A.run.worldId();
+    if (wid === null) console.log(`SKIP  ${P} world_id_ptr: optional export not present`);
+    else check(`${P} world_id_ptr: 32-byte WorldId == VCIL header world_id`, wid === vcilWorldId(liveVcil) && /^[0-9a-f]{64}$/.test(wid), wid);
+    if (guest.buildInfo) {
+      const info = JSON.parse(readFileSync(join(here, guest.buildInfo), 'utf8'));
+      const sha = hex(sha256(bytes));
+      check(`${P} ${guest.buildInfo}: wasm sha256 == the loaded guest`, info.wasm?.sha256 === sha && info.wasm?.path === guest.path, `dol ${info.dol_version} @ ${String(info.dol_commit).slice(0, 7)}, build ${info.build_id}`);
+      // negative: the page's check flags a different wasm
+      const other = bytes.slice(); other[other.length - 1] ^= 1;
+      check(`${P} negative: build-info check rejects a modified wasm`, hex(sha256(other)) !== info.wasm?.sha256, 'one byte flipped');
+    }
+  }
+
+  // Headless oracle fixture (I10) for the page's "matches headless oracle" badge
+  /** @type {any} */
+  let oracleOut = null;
+  if (guest.oracle) {
+    const IDLE_TICKS = 600;
+    const sc = await SpiritRun.create(bytes);
+    sc.init();
+    const rs = sc.setReplay(liveVcil);
+    /** hash at tick 1 + i @type {string[]} */
+    const scripted = [sc.stateHash()];
+    while (rs === 0 && sc.worldTick() < A.tick) {
+      if (sc.tick() !== 0) break;
+      scripted.push(sc.stateHash());
+    }
+    const worldId = sc.worldId() ?? vcilWorldId(liveVcil);
+    sc.dispose();
+    const iv = await SpiritRun.create(bytes);
+    iv.init();
+    /** hash at tick 1 + i @type {string[]} */
+    const idle = [iv.stateHash()];
+    while (iv.worldTick() < IDLE_TICKS) {
+      if (iv.tick() !== 0) break;
+      idle.push(iv.stateHash());
+    }
+    const idleVcil = /** @type {Uint8Array} */ (iv.kernelLog());
+    iv.dispose();
+    const fresh = {
+      note: 'Headless oracle for the God\'s Eye page (oracle.js). Written by `node demos/godseye/run.mjs --write-oracle`; every plain run recomputes it and fails on any difference.',
+      guest: guest.id,
+      wasm_sha256: hex(sha256(bytes)),
+      world_id: worldId,
+      sessions: {
+        scripted: { session: 'scripts.js orreryScript(0) = dol spirit_orrery.rs script(0); hashes[i] = state hash at tick first_tick + i', first_tick: 1, last_tick: A.tick, hashes: scripted },
+        idle: { session: 'init, then tick() with no input; hashes[i] = state hash at tick first_tick + i', first_tick: 1, last_tick: IDLE_TICKS, hashes: idle },
+      },
+      presentation,
+    };
+    const oPath = join(here, guest.oracle);
+    if (writeOracle) {
+      writeFileSync(oPath, JSON.stringify(fresh, null, 2) + '\n');
+      console.log(`WROTE ${guest.oracle}: ${scripted.length} scripted + ${idle.length} idle hashes; review the diff`);
+    }
+    const committed = existsSync(oPath) ? JSON.parse(readFileSync(oPath, 'utf8')) : null;
+    const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
+    check(`${P} ${guest.oracle}: committed for this wasm and WorldId`, !!committed && committed.wasm_sha256 === fresh.wasm_sha256 && committed.world_id === fresh.world_id,
+      committed ? `wasm ${String(committed.wasm_sha256).slice(0, 12)}…, world ${String(committed.world_id).slice(0, 12)}…` : 'missing: run with --write-oracle');
+    check(`${P} ${guest.oracle}: scripted session == headless VCIL replay`, !!committed && same(committed.sessions?.scripted, fresh.sessions.scripted) && scripted.length === A.tick && scripted.at(-1) === A.hash,
+      `${scripted.length} ticks, final ${short(A.hash)} @ ${A.tick}`);
+    check(`${P} ${guest.oracle}: idle session == headless ticks with no input`, !!committed && same(committed.sessions?.idle, fresh.sessions.idle) && vcilIdle(idleVcil),
+      `${idle.length} ticks to ${IDLE_TICKS}`);
+    check(`${P} ${guest.oracle}: presentation variants (C)`, !!committed && same(committed.presentation, presentation) && Object.values(presentation).every((h) => h === A.hash) && Object.keys(presentation).length >= (isOrrery ? 5 : 1),
+      `${Object.keys(presentation).join(', ')} all ${short(A.hash)}`);
+    // Every tick the live scripted run observed agrees with the fixture.
+    const o = committed ?? fresh;
+    let hit = 0, agree = 0;
+    for (const [t, h] of tl.hashes) {
+      const v = oracleVerdict(o, { session: 'scripted', tick: t, hash: h, wasmSha: hex(sha256(bytes)) });
+      if (v.state !== 'none') { hit++; if (v.state === 'match') agree++; }
+    }
+    check(`${P} oracle: live scripted run matches at every tick it saw`, hit === tl.hashes.size && agree === hit, `${agree}/${hit} observed ticks`);
+    // A live-like session: camera input and inspector calls but no walking
+    // (what the page sees until someone presses W/A/S/D) matches the idle oracle.
+    const tlIdle = new Timeline({ every: 60 });
+    const look = await scenario({ timeline: tlIdle, script: orreryScript(2).map((st) => ({ ...st, events: st.events.filter((e) => !((e.kind === 1 || e.kind === 2) && MOVE.has(e.code)) && e.code !== 0xe1) })) });
+    const lv = /** @type {Uint8Array} */ (look.run.kernelLog());
+    let ih = 0, ia = 0;
+    for (const [t, h] of tlIdle.hashes) {
+      const v = oracleVerdict(o, { session: 'live', tick: t, hash: h, vcil: lv });
+      if (v.state !== 'none') { ih++; if (v.state === 'match') ia++; }
+    }
+    check(`${P} oracle: live session without walking matches the idle oracle`, vcilIdle(lv) && ih > 300 && ia === ih, `${ia}/${ih} observed ticks to ${IDLE_TICKS}, ${look.focusStatuses.length} set_focus, ${look.inspected} inspect()`);
+    look.run.dispose();
+    // Negative oracles for the badge.
+    const t0 = 40;
+    const vm = oracleVerdict(o, { session: 'scripted', tick: t0, hash: '0'.repeat(64) });
+    const vp = oracleVerdict(o, { session: 'scripted', tick: t0, hash: /** @type {string} */ (oracleHash(o.sessions.scripted, t0 + 1)) });
+    const vw = oracleVerdict(o, { session: 'live', tick: 120, hash: /** @type {string} */ (oracleHash(o.sessions.idle, 120)), vcil: liveVcil });
+    const vs = oracleVerdict(o, { session: 'scripted', tick: t0, hash: /** @type {string} */ (oracleHash(o.sessions.scripted, t0)), wasmSha: '1'.repeat(64) });
+    const vn = oracleVerdict(o, { session: 'scripted', tick: A.tick + 1, hash: A.hash });
+    check(`${P} negative: oracle badge flags a wrong hash, abstains otherwise`, vm.state === 'mismatch' && vp.state === 'mismatch' && vw.state === 'none' && vs.state === 'none' && vn.state === 'none' && !vcilIdle(liveVcil),
+      `wrong hash -> ${vm.state}; next tick's hash -> ${vp.state}; WASD session -> ${vw.state}; other wasm -> ${vs.state}; past the end -> ${vn.state}`);
+    oracleOut = { file: guest.oracle, scripted_ticks: scripted.length, idle_ticks: idle.length, world_id: worldId };
+  }
+
+  perGuest[guest.id] = { path: guest.path, sha256: hex(sha256(bytes)), stand_in: !!guest.stand_in, frames: FR, ticks: A.tick, items, live_hash: A.hash, replay_hash: R.hash, render_denied_hash: B.hash, snapshots: tl.snapshots.length, golden, inspector_golden: inspectorGolden, oracle: oracleOut };
 }
 
 const failed = checks.filter((c) => !c.ok);

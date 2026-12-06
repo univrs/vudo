@@ -73,3 +73,13 @@ select { font-family: var(--serif); font-size: 14px; background: var(--bg-soft);
 .btn.on { border-color: var(--bad); color: var(--bad); }
 .help { font-size: 13.5px; color: var(--text-dim); margin-top: 8px; }
 .help kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-radius: 2px; padding: 0 4px; }
+
+.hud .agree { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; word-break: normal; }
+.hud .agree .badge { font-size: 10px; }
+.badge.slot-off { opacity: .55; border-style: dashed; }
+.provenance .pv-h { font-family: var(--label); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold-dim); margin: 10px 0 4px; font-weight: 400; }
+.provenance .pv-h small { letter-spacing: 0; text-transform: none; color: var(--text-muted); margin-left: 6px; font-family: var(--mono); font-size: 10.5px; }
+.provenance dl.kv { grid-template-columns: 96px 1fr; }
+.provenance dd { overflow-wrap: anywhere; }
+.provenance .ok { color: var(--ok); }
+.provenance .bad { color: var(--bad); }

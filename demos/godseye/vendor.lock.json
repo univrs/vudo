@@ -1,13 +1,18 @@
 {
   "source_repo": "univrs-dol",
-  "source_branch": "detached",
-  "source_commit": "420e819dc2cda87a904e0c797b14ac6c56ee2bb0",
+  "source_branch": "feat/godseye-provenance",
+  "source_commit": "94b790a67cb8d481b1e785f2b1d62efd9fce7bd6",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
+  "build_info": {
+    "out": "build-info.json",
+    "wasm": "vendor/orrery.wasm",
+    "spirit_dir": "worlds/spirits/orrery"
+  },
   "files": [
     {
       "vendored": "vendor/orrery.wasm",
       "source": "worlds/spirits/orrery/orrery.wasm",
-      "sha256": "c2b3bf0ef9848ad76caf9394448132f9235cb14146919a43012c7090a9dfaf89"
+      "sha256": "53461b8ef0f05393a0e390a033c5d6073bb52734a946365acfa8cc4e5865c0a8"
     },
     {
       "vendored": "vendor/script_state_hash.hex",

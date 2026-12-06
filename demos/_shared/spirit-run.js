@@ -356,6 +356,17 @@ export class SpiritRun {
     return this.enter('focus', () => this.call('set_focus', index >>> 0, generation >>> 0));
   }
 
+  /**
+   * world_id_ptr() (optional world.core.v1 export, RFC 0003 §9.2): hex of
+   * the 32-byte WorldId the guest's kernel derived from its manifest, or
+   * null if the guest does not export it (or before init).
+   */
+  worldId() {
+    if (!this.has('world_id_ptr')) return null;
+    const p = this.call('world_id_ptr') >>> 0;
+    return p ? hex(this.mem().slice(p, p + 32)) : null;
+  }
+
   /** SHA-256 hex of the authoritative state (see stateHashKind). */
   stateHash() {
     const mem = /** @type {WebAssembly.Memory} */ (this.exports.memory);
