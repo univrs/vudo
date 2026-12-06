@@ -166,9 +166,26 @@ pub(crate) fn load_or_create_signing_key(key_file: &PathBuf) -> Result<SigningKe
         restrict_permissions(parent, 0o700)?;
     }
     let key = generate_signing_key();
-    save_signing_key(&key, key_file)?;
-    println!("  {} {:?}", "Saved key to:".green(), key_file);
-    Ok(key)
+    // Publish the key atomically and never over an existing one: write a
+    // private temp file next to it, then hard-link it into place. A reader
+    // never sees a half-written key, and if another process won the race we
+    // use its key, so every caller's `author` matches the key on disk.
+    let tmp = key_file.with_extension(format!(
+        "tmp.{}.{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    save_signing_key(&key, &tmp)?;
+    let linked = fs::hard_link(&tmp, key_file);
+    let _ = fs::remove_file(&tmp);
+    match linked {
+        Ok(()) => {
+            println!("  {} {:?}", "Saved key to:".green(), key_file);
+            Ok(key)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => load_signing_key(key_file),
+        Err(e) => Err(e).with_context(|| format!("Failed to save key to {:?}", key_file)),
+    }
 }
 
 fn generate_signing_key() -> SigningKey {
@@ -225,4 +242,46 @@ pub(crate) fn load_signing_key(path: &PathBuf) -> Result<SigningKey> {
         .context("Invalid key length (expected 32 bytes)")?;
 
     Ok(SigningKey::from_bytes(&key_array))
+}
+
+#[cfg(test)]
+mod key_creation_tests {
+    use super::*;
+
+    /// Concurrent first-time creation must converge on ONE key: no caller may
+    /// read a half-written file, and no caller's key may be overwritten
+    /// (a project's `author` must stay the key on disk).
+    #[test]
+    fn concurrent_first_creation_yields_one_key() {
+        for _round in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("keys").join("default.key");
+            let handles: Vec<_> = (0..16)
+                .map(|_| {
+                    let p = path.clone();
+                    std::thread::spawn(move || {
+                        load_or_create_signing_key(&p).map(|k| k.verifying_key().to_bytes())
+                    })
+                })
+                .collect();
+            let keys: Vec<[u8; 32]> = handles
+                .into_iter()
+                .map(|h| h.join().unwrap().expect("load_or_create failed"))
+                .collect();
+            let on_disk = load_signing_key(&path).unwrap().verifying_key().to_bytes();
+            assert!(
+                keys.iter().all(|k| *k == on_disk),
+                "callers got different keys"
+            );
+        }
+    }
+
+    #[test]
+    fn existing_key_is_never_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("default.key");
+        let first = load_or_create_signing_key(&path).unwrap().to_bytes();
+        let second = load_or_create_signing_key(&path).unwrap().to_bytes();
+        assert_eq!(first, second);
+    }
 }
