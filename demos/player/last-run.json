@@ -59,7 +59,7 @@
     {
       "name": "[run] script reaches its golden",
       "ok": true,
-      "detail": "b4bffdcbd52d42c1 @ tick 634 · 15 ms"
+      "detail": "b4bffdcbd52d42c1 @ tick 634 · 16 ms"
     },
     {
       "name": "[run] batches of 7 + presentation frame() == golden",
@@ -89,7 +89,7 @@
     {
       "name": "[idle-600-ticks] ticks reaches its golden",
       "ok": true,
-      "detail": "a3c13a1817f94adc @ tick 601 · 5 ms"
+      "detail": "a3c13a1817f94adc @ tick 601 · 3 ms"
     },
     {
       "name": "[idle-600-ticks] batches of 7 + presentation frame() == golden",
@@ -162,5 +162,5 @@
       "detail": "first dt 16666"
     }
   ],
-  "timestamp": "2026-12-06T03:16:22Z"
+  "timestamp": "2026-12-06T04:23:47Z"
 }
