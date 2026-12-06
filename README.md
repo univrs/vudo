@@ -11,6 +11,8 @@ VUDO provides a capability-based sandbox for executing Spirits - secure, metered
 
 ## Quick Start
 
+**Building a world?** Follow the [world Spirit tutorials](docs/tutorials/README.md): create, test and run a world, play it in your browser with `vudo serve`, publish it to nexus.univrs.io and share it at vudo.univrs.io/play.
+
 ```bash
 # Create a new Spirit
 vudo new my-spirit
