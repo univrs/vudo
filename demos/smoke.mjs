@@ -205,9 +205,15 @@ for (const pg of pages.filter((p) => !only.length || only.includes(p.name))) {
       else if (TRANSIENT.test(x.text) && !x.cls.includes('ok')) problems.push(`[${theme}] badge ${x.id || '?'} never settled: "${x.text}"`);
     }
     if (!b.some((x) => x.cls.includes('ok'))) problems.push(`[${theme}] no badge reads ok/pass`);
-    // animations: 'disabled' stops the SVG grain animation; on SwiftShader a
-    // full-page shot with it running can take over 30 s.
-    await page.screenshot({ path: join(outDir, `${pg.name}-${theme}.png`), fullPage: true, animations: 'disabled', timeout: 60_000 });
+    // The screenshot is a review artifact, not the oracle (the badges are).
+    // On CPU-only runners (SwiftShader) a full-page raster of a long page can
+    // exceed any sane timeout, which made CI fail intermittently even though
+    // every badge passed. So: viewport only, and a slow shot is a warning.
+    try {
+      await page.screenshot({ path: join(outDir, `${pg.name}-${theme}.png`), animations: 'disabled', timeout: 30_000 });
+    } catch (e) {
+      console.warn(`  warning: ${pg.name} [${theme}] screenshot skipped: ${String(e.message ?? e).split('\n')[0]}`);
+    }
     return b;
   };
 

@@ -25,3 +25,20 @@ name = "idle-600-ticks"
 ticks = 600
 tick = 601
 state_hash = "a3c13a1817f94adccbb0978255421626bdf70b6d0c7807ebca1f292d38a86b3f"
+
+# `vudo publish`: build if needed, sign with your author key
+# (`vudo keygen`, kept in ~/.config/vudo/keys/, never in this project),
+# and publish to the node. `vudo publish --dry-run` only writes
+# {{name}}.signed.spirit. Uncomment to publish:
+#
+# [publish]
+# node = "https://nexus.univrs.io"
+# # The NAME of an env var holding the node's `user:password` (Basic auth).
+# # Never put the password itself here:  export NEXUS_AUTH=user:password
+# auth = { env = "NEXUS_AUTH" }
+# # Optional: peer IDs the node asks first when it pulls a package.
+# # providers = ["12D3KooW..."]
+# # Optional: pricing, written into the signed manifest (microcredits).
+# # [publish.pricing]
+# # base_cost = 0
+# # per_fuel_cost = 0

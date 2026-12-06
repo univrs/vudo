@@ -1,14 +1,22 @@
-//! `vudo summon` - Summon a Spirit on a DOLOS node by name or content hash
+//! `vudo summon` - Summon a Spirit on a node by name or content hash
 //!
-//! Posts `{name | hash, entry, args}` to the node's `POST /api/spirits`. The
-//! node resolves the name in the DHT, fetches the package from a provider
-//! through its verified path and runs it; this command reports the run and
-//! fails unless it completed (Spirit Hosting H2d-3).
+//! Posts `{name | hash, entry, args}` to the node's `POST /api/spirits`
+//! (authenticated, `[publish] auth`). The node resolves the name in the DHT,
+//! fetches the package from a provider through its verified path and runs
+//! `entry` once; this command reports the run and fails unless it completed
+//! (Spirit Hosting H2d-3).
+//!
+//! World Spirits are not one-shot (RFC 0004 C4): before invoking, the
+//! package is read over the public API and a world Spirit is refused locally
+//! with a pointer to `vudo serve` and the player. That matters for nodes
+//! before N2, which would run a world guest's `main` once with every world
+//! call failing; N2 nodes answer 422 `world_spirit_client_run` themselves.
 
 use anyhow::Result;
 use clap::Args;
 use colored::*;
 
+use super::remote::RemoteArgs;
 use crate::config::VudoConfig;
 use vudo_cli::node::{self, Summon, Target};
 
@@ -17,9 +25,8 @@ pub struct SummonArgs {
     /// Spirit name `<author key hex>/<name>@<version>`, or its content hash
     pub spirit: String,
 
-    /// Node API base URL, e.g. http://127.0.0.1:8080
-    #[arg(long, default_value = "http://127.0.0.1:8080")]
-    pub node: String,
+    #[command(flatten)]
+    pub remote: RemoteArgs,
 
     /// Exported function to invoke
     #[arg(short, long, default_value = "main")]
@@ -41,18 +48,31 @@ pub async fn execute(args: SummonArgs, _config: &VudoConfig) -> Result<()> {
         args.spirit.cyan()
     );
     let target: Target = args.spirit.parse()?;
-    println!("  {} {}", "Node:".cyan(), args.node);
+    let section = args.remote.section()?;
+    let client = args.remote.client(&section, None)?;
+    println!("  {} {}", "Node:".cyan(), client.base());
 
-    let instance = node::summon(
-        &args.node,
-        &Summon {
+    // Best effort: a package we cannot read here is still summoned, and the
+    // node decides.
+    match client.fetch(&target, &section.providers).await {
+        Ok(f) if node::is_world_spirit(&f.package.manifest, &f.wasm) => {
+            anyhow::bail!("{}", node::world_spirit_message(&args.spirit))
+        }
+        Ok(_) => {}
+        Err(e) => println!(
+            "  {} could not read the package first ({e:#}); asking the node to run it",
+            "Note:".yellow()
+        ),
+    }
+
+    let instance = client
+        .summon(&Summon {
             target,
             entry: args.entry,
             args: args.args,
             fuel: args.fuel,
-        },
-    )
-    .await?;
+        })
+        .await?;
 
     println!("  {} {}", "Instance:".cyan(), instance.id);
     println!(
