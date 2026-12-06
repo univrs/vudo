@@ -34,6 +34,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -270,6 +271,11 @@ if (!only.length || only.includes('godseye-worlds')) {
     { id: 'hello-dol', golden: 'vendor/hello_script_state_hash.hex', tick: 621, session: 'oracle', nexus: 'none' },
     { id: 'hello-dol', golden: 'vendor/hello_ticks_600_state_hash.hex', tick: 600, session: 'ticks', nexus: 'match' },
   ];
+  // "matches nexus" only if a recorded run is for the vendored hello.wasm;
+  // an older build's run stays as history ("no node run for this build yet").
+  const nx = JSON.parse(readFileSync(join(DEMOS_DIR, 'godseye/nexus-runs.json'), 'utf8'));
+  const helloSha = createHash('sha256').update(readFileSync(join(DEMOS_DIR, 'godseye/vendor/hello.wasm'))).digest('hex');
+  if (!nx.runs.some((/** @type {any} */ r) => r.world === 'hello-dol' && r.session === 'ticks' && r.wasm_sha256 === helloSha)) WORLDS[3].nexus = 'none';
   /** @type {string[]} */
   const problems = [];
   const t0 = Date.now();
