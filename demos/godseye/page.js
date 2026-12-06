@@ -528,6 +528,53 @@ async function replay() {
 }
 $('replay').addEventListener('click', replay);
 
+// --- Cross-host hash agreement indicator (RFC 0003 I10 Verifiability) ---------
+// The live number on screen is the guest's own state hash. I10 asks that an
+// INDEPENDENT host reproduce the same hash at the same tick. Headless-oracle
+// variant (built here): a second guest instance replays the live input log
+// (replayHeadless) and we compare its final hash to the live hash AT THE SAME
+// TICK. A mismatch is shown in red next to the hash and logged — never silent.
+//
+// Nexus variant (DESIGN ONLY — not built; the Phase-2 live run is held):
+//   To show "matches nexus", the page would:
+//     1. read the current live tick T and state hash H from the guest exports;
+//     2. ask a nexus node running the SAME WorldId for its state hash at tick T,
+//        e.g. GET http://nexus.univrs.io/api/spirits/<world_id>/hash?tick=T
+//        (authenticated; the node replays deterministically to T from its last
+//        snapshot and returns the 32-byte hash);
+//     3. compare H to the node's hash and set the indicator match/mismatch.
+//   This requires the authed/in-cluster path (same gate as W0 Phase-2) and a
+//   node hash-at-tick endpoint; both are out of scope here and left unbuilt.
+let xhostBusy = false;
+async function updateXHost() {
+  if (xhostBusy) return;
+  const el = $('h-xhost');
+  if (!el) return;
+  // Only meaningful for the real vendored guest in live mode (not during travel).
+  if (travel) { el.className = 'xhost pending'; el.textContent = '· (paused)'; return; }
+  xhostBusy = true;
+  try {
+    const live = { log: cloneLog(run.log), hash: run.stateHash(), tick: run.worldTick() };
+    const a = await replayHeadless(bytes, live.log);
+    const ok = a.complete && a.hash === live.hash && a.ticks >= live.tick;
+    el.className = 'xhost ' + (ok ? 'match' : 'mismatch');
+    el.textContent = ok
+      ? `· matches headless oracle @ ${live.tick.toLocaleString()}`
+      : `· MISMATCH vs headless oracle @ ${live.tick.toLocaleString()} (${a.hash.slice(0, 12)}\u2026)`;
+    if (!ok) log(`cross-host MISMATCH @ tick ${live.tick}: live ${live.hash.slice(0,16)} vs headless ${a.hash.slice(0,16)}`, 'bad');
+  } catch (e) {
+    el.className = 'xhost pending';
+    el.textContent = '\u00b7 oracle error';
+  } finally {
+    xhostBusy = false;
+  }
+}
+// Re-check periodically against an independent reproduction; cheap relative to the
+// live loop and skipped while one is in flight.
+setInterval(() => { updateXHost(); }, 4000);
+updateXHost();
+
+
 // Read-only handle for automated browser checks.
 /** @type {any} */ (window).__godseye = {
   get tick() { return activeRun().worldTick(); },

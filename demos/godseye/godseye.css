@@ -73,3 +73,9 @@ select { font-family: var(--serif); font-size: 14px; background: var(--bg-soft);
 .btn.on { border-color: var(--bad); color: var(--bad); }
 .help { font-size: 13.5px; color: var(--text-dim); margin-top: 8px; }
 .help kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-radius: 2px; padding: 0 4px; }
+
+/* Cross-host hash agreement indicator (RFC 0003 I10). Never silent on mismatch. */
+.xhost { margin-left: .5em; font-weight: 600; }
+.xhost.match { color: var(--ok, #39d353); }
+.xhost.mismatch { color: var(--bad, #f85149); }
+.xhost.pending { color: var(--mute, #888); }
