@@ -3,7 +3,7 @@
   "node": "v22.22.0",
   "project": {
     "name": "cube",
-    "wasm_sha256": "4756eb70bff874b5fddb3a47ceaca33016c3f0562e68b956cc1f421aa05564e1"
+    "wasm_sha256": "7959ff19b1b1d8c0ecbf76af08d7c25fc765027514c08f59e8327047e99b03f2"
   },
   "sessions": {
     "run": {
@@ -44,7 +44,7 @@
     {
       "name": "drift wasm is the vendored cube (lock + project.json)",
       "ok": true,
-      "detail": "4756eb70bff874b5… 172307 B"
+      "detail": "7959ff19b1b1d8c0… 172516 B"
     },
     {
       "name": "drift goldens == template vudo.toml [[test.golden]]",
@@ -59,7 +59,7 @@
     {
       "name": "[run] script reaches its golden",
       "ok": true,
-      "detail": "b4bffdcbd52d42c1 @ tick 634 · 15 ms"
+      "detail": "b4bffdcbd52d42c1 @ tick 634 · 17 ms"
     },
     {
       "name": "[run] batches of 7 + presentation frame() == golden",
@@ -89,7 +89,7 @@
     {
       "name": "[idle-600-ticks] ticks reaches its golden",
       "ok": true,
-      "detail": "a3c13a1817f94adc @ tick 601 · 4 ms"
+      "detail": "a3c13a1817f94adc @ tick 601 · 3 ms"
     },
     {
       "name": "[idle-600-ticks] batches of 7 + presentation frame() == golden",
@@ -162,5 +162,5 @@
       "detail": "first dt 16666"
     }
   ],
-  "timestamp": "2026-12-06T00:41:16Z"
+  "timestamp": "2026-12-06T02:25:54Z"
 }

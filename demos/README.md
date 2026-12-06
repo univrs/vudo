@@ -81,6 +81,19 @@ Vendored files are never re-blessed here. A drift failure means re-vendor on pur
   - Both replays, and snapshot/restore/continue in place and into a dirty instance.
   - Time travel at seeded random ticks.
   - The look variants: wheel, God view, pitch, yaw while standing, `set_focus` and `inspect` leave the hash and the VCIL log unchanged.
+  - The same session with no camera input and no inspector calls gives the same hash and VCIL log (C).
+  - `world_id_ptr` equals the VCIL header's WorldId. `build-info.json` agrees with the lock and the wasm. Every univrs-dol link in `build-info.json` and `NOTE.md` resolves at the commit it names.
+  - `oracle.json` equals a fresh headless run: the hash at every tick of the scripted session (1 to 739) and of an idle session (1 to 600), and the presentation variants. `--write-oracle` regenerates it on purpose.
+- **Provenance.** This panel shows three things side by side, without mixing them:
+  - **From the guest:** the WorldId from the optional `world_id_ptr` export (RFC 0003 §9.2), checked against the VCIL header.
+  - **From the build:** `build-info.json`, written by `revendor.mjs`: DOL version, dol commit, build id, toolchain, the wasm SHA-256, and `world.dol`, ABI and RFC links pinned to that commit.
+  - **Computed by this page:** sha256 of the wasm it loaded. The badge is red if that hash differs from `build-info.json`.
+- **Headless oracle (I10).** The badge next to the hash compares the reached tick and hash (live, time travel) with `oracle.json`:
+  - Live: the idle session, while the VCIL log has no command.
+  - `?session=oracle`: plays the scripted session on a manual clock with browser input to the guest off, so every tick matches.
+
+  The "matches nexus" slot stays disabled (see `godseye/NOTE.md`).
+- **Note.** `godseye/NOTE.md` is the audited demo note: what is true, the evidence, and what is pending.
 
   Negative oracles:
   - Dropping the orbit before the run changes the hash: the heading is part of the logged command.
@@ -216,7 +229,7 @@ CI checks out univrs/dol `main` (depth 1) next to this repo and runs `test-all.m
    git diff demos/<demo>              # review every changed vendored file
    node demos/test-all.mjs            # regenerate derived files the runner flags (e.g. abi-conformance/build-guests.mjs)
    ```
-   `revendor.mjs` reads each lock `source` with `git show <commit>:<path>` (never uncommitted edits), writes it to `vendored`, and updates `sha256`, `source_commit` and `source_branch` in `vendor.lock.json`.
+   `revendor.mjs` reads each lock `source` with `git show <commit>:<path>` (never uncommitted edits), writes it to `vendored`, and updates `sha256`, `source_commit` and `source_branch` in `vendor.lock.json`. If the lock has a `build_info` entry (`{out, wasm, spirit_dir}`, for example godseye), it also writes the build facts file: DOL version from univrs-dol `Cargo.toml`, the commit, the build id, the pinned toolchain, the wasm SHA-256 and source paths. `vendor-check.mjs` fails when that file disagrees with the lock.
 2. **Upstream broke compatibility.** Fix univrs-dol, or fix the demo, so that the demo passes against the new upstream.
 
 Never edit `vendor.lock.json` by hand, and never re-vendor just to turn CI green.

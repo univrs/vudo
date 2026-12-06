@@ -4,12 +4,14 @@ These two files are byte-for-byte copies from univrs-dol. Do not edit them here.
 
 | file | univrs-dol source | SHA-256 |
 |------|-------------------|---------|
-| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `0a4becc798f74ce26d9289c4974d08496ab16d86d8e4cdb9f5628c53cf192bfe` |
+| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `f6652feac3d57696ece4ace29eda3a2317ceb4ab7891cf2f8a6a63d6e2ece406` |
 | `fixtures.json` | `worlds/conformance/abi/fixtures.json` | `6c92ca6c40fb4db5765497f55d5a4b2b47a5ebda4de93e820e157605f4ac5fb8` |
 
 They were copied from univrs-dol branch `feat/world-abi-v1-revisions` at commit `8f01c7ecc54150ac480c7de007e0c9bd5ae11059`, the ABI review revision: handle layout `index:u16 | generation:u10 | family:u6` with host-wide owner-tracked slot tables, `-11 SIGNATURE_INVALID`, `host_frame_reset` excluded for good, and 83 fixtures. The TOML was then resynced from branch `feat/p4-presentation` at commit `8545342ff5a47ed4691e5735915b44d70b70e99f`. That commit changes notes only: the P4 conventions for InputEvent (HID key codes, absolute pointer pixels, DOM button numbering) and RenderPacket (clip z in [0, 1], right-handed column vectors, translations relative to `camera_sector`, colour byte 0 = R). No layout or signature changed. `fixtures.json` is unchanged.
 
 The TOML was resynced again from branch `feat/p5-spatial` at commit `8b717df` (RFC 0003 P5 ABI decisions). Notes only again: world.core.v1 gains the guest-owned frame loop (the guest runs the §3.5 accumulator inside `frame()`; no alpha crosses the ABI) and the mandatory `state_hash_ptr() -> i32` export; InputEvent pins physical-pixel pointer units, modifier bits (1 Shift, 2 Ctrl, 4 Alt, 8 Meta), the 100/3 px-per-line wheel conversion and no key auto-repeat; RenderLight pins the directional vector as the travel direction (glTF) and makes point-light shading optional; `host_pointer_lock` documents the asynchronous platform lock. No layout, signature, status or constant changed.
+
+The TOML was resynced again from univrs-dol commit `07d24eb` (univrs/dol#78). Notes only: world.core.v1 declares the OPTIONAL guest export `world_id_ptr() -> i32` (the 32-byte WorldId of RFC 0003 §9.2, 0 before `init`; hosts must not require it). No import, layout, signature, status or constant changed.
 
 ## What uses them
 

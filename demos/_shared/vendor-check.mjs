@@ -57,7 +57,34 @@ export function checkVendored(demoDir) {
       });
     }
   }
+  if (lock.build_info) rows.push(checkBuildInfo(demoDir, lock));
   return { rows, dolDir, dolFound };
+}
+
+/**
+ * build-info.json (written by revendor.mjs) must agree with the lock: same
+ * dol commit, and a wasm SHA-256 equal to the lock entry and to the file.
+ * @param {string} demoDir @param {any} lock @returns {DriftRow}
+ */
+export function checkBuildInfo(demoDir, lock) {
+  const file = lock.build_info.out;
+  const p = join(demoDir, file);
+  if (!existsSync(p)) return { file, ok: false, detail: 'missing: run node demos/revendor.mjs' };
+  const info = JSON.parse(readFileSync(p, 'utf8'));
+  const entry = lock.files.find((/** @type {LockEntry} */ f) => f.vendored === lock.build_info.wasm);
+  const wasm = entry ? hex(sha256(readFileSync(join(demoDir, entry.vendored)))) : null;
+  const problems = [];
+  if (info.dol_commit !== lock.source_commit) problems.push(`dol_commit ${String(info.dol_commit).slice(0, 7)} != lock ${String(lock.source_commit).slice(0, 7)}`);
+  if (!entry || info.wasm?.sha256 !== entry.sha256) problems.push(`wasm.sha256 != lock entry ${lock.build_info.wasm}`);
+  if (info.wasm?.sha256 !== wasm) problems.push(`wasm.sha256 != sha256(${lock.build_info.wasm})`);
+  if (info.wasm?.path !== lock.build_info.wasm) problems.push('wasm.path differs from lock.build_info.wasm');
+  if (!info.dol_version || !info.build_id) problems.push('dol_version / build_id missing');
+  if (!info.repo || !info.sources?.world_dol || !info.sources?.abi) problems.push('repo / sources missing');
+  return {
+    file,
+    ok: problems.length === 0,
+    detail: problems.length ? `${problems.join('; ')} (re-vendor; never edit by hand)` : `dol ${info.dol_version} @ ${info.dol_commit.slice(0, 7)}, build ${info.build_id}`,
+  };
 }
 
 /** SHA-256 hex of `path` at `commit` in the repo at `dir`, or null. @param {string} dir @param {string} commit @param {string} path */
@@ -68,4 +95,67 @@ function gitShowSha(dir, commit, path) {
   } catch {
     return null;
   }
+}
+
+/**
+ * @typedef {{ref:string, path:string, anchor?:string, text?:string}} DolLink
+ *   A link into univrs-dol: https://github.com/univrs/dol/(blob|tree)/<ref>/<path>[#anchor].
+ */
+
+const DOL_LINK = /https:\/\/github\.com\/univrs\/dol\/(?:blob|tree)\/([^/\s)]+)\/([^\s)#?]+)(?:\?[^\s)#]*)?(?:#([^\s)]+))?/g;
+
+/** Every univrs-dol blob/tree link in `text` (markdown or plain). @param {string} text @returns {DolLink[]} */
+export function dolLinksIn(text) {
+  return [...text.matchAll(DOL_LINK)].map((m) => ({ ref: m[1], path: m[2].replace(/\/$/, ''), anchor: m[3] }));
+}
+
+/** GitHub's heading anchor for a markdown heading line's text. @param {string} h */
+export function githubSlug(h) {
+  return h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+}
+
+/**
+ * Checks that each link resolves in the univrs-dol checkout: the path exists
+ * at `ref` (`git cat-file -e`; `main` is tried as origin/main, then main),
+ * and a `#anchor` is a markdown heading of that file at that ref. A shallow
+ * checkout may lack `ref`: then the path must exist in the working tree and
+ * the row says WARN.
+ * @param {string} dolDir @param {DolLink[]} links @returns {DriftRow[]}
+ */
+export function checkDolLinks(dolDir, links) {
+  /** @type {DriftRow[]} */
+  const rows = [];
+  const seen = new Set();
+  for (const l of links) {
+    const key = `${l.ref}:${l.path}#${l.anchor ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const refs = l.ref === 'main' ? ['origin/main', 'main'] : [l.ref];
+    let found = null;
+    for (const r of refs) {
+      try {
+        execFileSync('git', ['-C', dolDir, 'cat-file', '-e', `${r}:${l.path}`], { stdio: 'ignore' });
+        found = r;
+        break;
+      } catch { /* next */ }
+    }
+    const file = `univrs-dol ${l.ref.slice(0, 12)}:${l.path}${l.anchor ? `#${l.anchor}` : ''}`;
+    if (!found) {
+      const wt = existsSync(join(dolDir, l.path));
+      rows.push({ file, ok: wt && !l.anchor, detail: wt ? (l.anchor ? `${l.ref} not in the checkout; cannot check #${l.anchor}` : `WARN ${l.ref} not in the checkout (shallow?); path exists in the working tree`) : `${l.path} not found at ${l.ref} nor in the working tree` });
+      continue;
+    }
+    if (l.anchor) {
+      let text = '';
+      try { text = execFileSync('git', ['-C', dolDir, 'show', `${found}:${l.path}`], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 << 20 }).toString(); } catch { /* empty */ }
+      const lineAnchor = /^L(\d+)$/.exec(l.anchor);
+      const ok = lineAnchor
+        ? Number(lineAnchor[1]) <= text.split('\n').length
+        : text.split('\n').some((ln) => /^#{1,6}\s/.test(ln) && githubSlug(ln.replace(/^#{1,6}\s+/, '')) === l.anchor);
+      rows.push({ file, ok, detail: ok ? `exists at ${found}` : `#${l.anchor} is not a heading of ${l.path} at ${found}` });
+      continue;
+    }
+    rows.push({ file, ok: true, detail: `exists at ${found}` });
+  }
+  return rows;
 }

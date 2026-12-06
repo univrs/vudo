@@ -5,7 +5,7 @@
   "guests": {
     "orrery": {
       "path": "vendor/orrery.wasm",
-      "sha256": "c2b3bf0ef9848ad76caf9394448132f9235cb14146919a43012c7090a9dfaf89",
+      "sha256": "53461b8ef0f05393a0e390a033c5d6073bb52734a946365acfa8cc4e5865c0a8",
       "stand_in": false,
       "frames": 700,
       "ticks": 739,
@@ -24,6 +24,12 @@
         "file": "vendor/inspector_frame_t121_sha256.hex",
         "expected": "ed15bd85d5dbc3fed367a2f0b8f2951550224a396122be746ff28f18d19ecdd1",
         "actual": "ed15bd85d5dbc3fed367a2f0b8f2951550224a396122be746ff28f18d19ecdd1"
+      },
+      "oracle": {
+        "file": "oracle.json",
+        "scripted_ticks": 739,
+        "idle_ticks": 600,
+        "world_id": "4811acfcfe7ddb5d074c38f3a359d20481930bf3b2478f18a5fa2dde6e52dfe5"
       }
     },
     "dev": {
@@ -38,7 +44,8 @@
       "render_denied_hash": "0865bae9fbf221e37d6bbb72da197156f1bceae8018a5bb85d76aa6d59c4ceb2",
       "snapshots": 11,
       "golden": null,
-      "inspector_golden": null
+      "inspector_golden": null,
+      "oracle": null
     }
   },
   "golden": {
@@ -47,14 +54,14 @@
     "actual": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
     "tick": 739
   },
-  "passed": 83,
-  "total": 83,
+  "passed": 99,
+  "total": 99,
   "ok": true,
   "checks": [
     {
       "name": "drift vendor/orrery.wasm",
       "ok": true,
-      "detail": "sha256 c2b3bf0ef9848ad76caf9394448132f9235cb14146919a43012c7090a9dfaf89"
+      "detail": "sha256 53461b8ef0f05393a0e390a033c5d6073bb52734a946365acfa8cc4e5865c0a8"
     },
     {
       "name": "drift univrs-dol:worlds/spirits/orrery/orrery.wasm",
@@ -80,6 +87,31 @@
       "name": "drift univrs-dol:worlds/conformance/spirit_orrery/inspector_frame_t121_sha256.hex",
       "ok": true,
       "detail": "matches lock"
+    },
+    {
+      "name": "drift build-info.json",
+      "ok": true,
+      "detail": "dol 0.8.3 @ 94b790a, build orrery-94b790a67cb8-53461b8ef0f0"
+    },
+    {
+      "name": "NOTE.md: Spirit and ABI links pinned to the vendored commit",
+      "ok": true,
+      "detail": "4 pinned of 8 univrs-dol links"
+    },
+    {
+      "name": "links: build-info.json sources resolve in univrs-dol",
+      "ok": true,
+      "detail": "5 links"
+    },
+    {
+      "name": "links: NOTE.md links resolve in univrs-dol",
+      "ok": true,
+      "detail": "6 links"
+    },
+    {
+      "name": "negative: links to a missing file or heading are caught",
+      "ok": true,
+      "detail": "worlds/spirits/orrery/no-such.dol not found at 94b790a67cb8d481b1e785f2b1d62efd9fce7bd6 nor in the working tree; #no-such-heading is not a heading of worlds/RFC/0004-spirit-developer-path.md at origin/main"
     },
     {
       "name": "dev guest .wasm rebuilt from src/ is identical",
@@ -184,7 +216,7 @@
     {
       "name": "[orrery] renderer: 1025 items -> one instanced draw per (mesh, material)",
       "ok": true,
-      "detail": "6 batches + 1 sky draw, CPU batching 0.37 ms/frame"
+      "detail": "6 batches + 1 sky draw, CPU batching 0.38 ms/frame"
     },
     {
       "name": "[orrery] renderer: point light inside a body -> self-lit; one highlight",
@@ -222,6 +254,11 @@
       "detail": "28 inspect(), 4 set_focus, view at frame 640 differs"
     },
     {
+      "name": "[orrery] (C) no camera input, no inspector calls: same hash and VCIL log",
+      "ok": true,
+      "detail": "109 camera-only events dropped, 0 set_focus/inspect; fdeb673ff4f1989a == fdeb673ff4f1989a @ 739; view at frame 640 differs"
+    },
+    {
       "name": "[orrery] control: yaw before walking steers the logged Move",
       "ok": true,
       "detail": "without the orbit 4d3250c3385a634d"
@@ -254,12 +291,12 @@
     {
       "name": "[orrery] host-results replay headless == live hash",
       "ok": true,
-      "detail": "739 ticks, 144 events, 2399.6 ms"
+      "detail": "739 ticks, 144 events, 2988.9 ms"
     },
     {
       "name": "[orrery] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2102.1 ms"
+      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 3594.9 ms"
     },
     {
       "name": "[orrery] snapshot + restore in place + continue == uninterrupted",
@@ -284,7 +321,7 @@
     {
       "name": "[orrery] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 246 ticks replayed in 730.6 ms"
+      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 299 ticks replayed in 889.9 ms"
     },
     {
       "name": "[orrery] time travel: scrubbing forward continues the replay",
@@ -310,6 +347,56 @@
       "name": "[orrery] golden vendor/inspector_frame_t121_sha256.hex",
       "ok": true,
       "detail": "sha256 ed15bd85d5dbc3fed367a2f0b8f2951550224a396122be746ff28f18d19ecdd1"
+    },
+    {
+      "name": "[orrery] world_id_ptr: 32-byte WorldId == VCIL header world_id",
+      "ok": true,
+      "detail": "4811acfcfe7ddb5d074c38f3a359d20481930bf3b2478f18a5fa2dde6e52dfe5"
+    },
+    {
+      "name": "[orrery] build-info.json: wasm sha256 == the loaded guest",
+      "ok": true,
+      "detail": "dol 0.8.3 @ 94b790a, build orrery-94b790a67cb8-53461b8ef0f0"
+    },
+    {
+      "name": "[orrery] negative: build-info check rejects a modified wasm",
+      "ok": true,
+      "detail": "one byte flipped"
+    },
+    {
+      "name": "[orrery] oracle.json: committed for this wasm and WorldId",
+      "ok": true,
+      "detail": "wasm 53461b8ef0f0…, world 4811acfcfe7d…"
+    },
+    {
+      "name": "[orrery] oracle.json: scripted session == headless VCIL replay",
+      "ok": true,
+      "detail": "739 ticks, final fdeb673ff4f1989a @ 739"
+    },
+    {
+      "name": "[orrery] oracle.json: idle session == headless ticks with no input",
+      "ok": true,
+      "detail": "600 ticks to 600"
+    },
+    {
+      "name": "[orrery] oracle.json: presentation variants (C)",
+      "ok": true,
+      "detail": "scripted, look_1, look_2, look_3, without_camera_or_inspector all fdeb673ff4f1989a"
+    },
+    {
+      "name": "[orrery] oracle: live scripted run matches at every tick it saw",
+      "ok": true,
+      "detail": "586/586 observed ticks"
+    },
+    {
+      "name": "[orrery] oracle: live session without walking matches the idle oracle",
+      "ok": true,
+      "detail": "476/476 observed ticks to 600, 4 set_focus, 28 inspect()"
+    },
+    {
+      "name": "[orrery] negative: oracle badge flags a wrong hash, abstains otherwise",
+      "ok": true,
+      "detail": "wrong hash -> mismatch; next tick's hash -> mismatch; WASD session -> none; other wasm -> none; past the end -> none"
     },
     {
       "name": "[dev] exports the P5 contract",
@@ -424,12 +511,12 @@
     {
       "name": "[dev] host-results replay headless == live hash",
       "ok": true,
-      "detail": "622 ticks, 94 events, 198.2 ms"
+      "detail": "622 ticks, 94 events, 244.8 ms"
     },
     {
       "name": "[dev] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 2.6 ms"
+      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 3.8 ms"
     },
     {
       "name": "[dev] snapshot + restore in place + continue == uninterrupted",
@@ -454,7 +541,7 @@
     {
       "name": "[dev] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 1.1 ms"
+      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 4.3 ms"
     },
     {
       "name": "[dev] time travel: scrubbing forward continues the replay",
@@ -467,5 +554,5 @@
       "detail": "record for tick 123 (kind 2) altered; reached 5ca1439a26a0e7a6 vs recorded 57ae26e22a4d3612 at 126"
     }
   ],
-  "timestamp": "2026-12-05T23:42:08Z"
+  "timestamp": "2026-12-06T02:25:54Z"
 }

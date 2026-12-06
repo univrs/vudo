@@ -928,7 +928,7 @@ fn summon_world_local_check_measures_fuel_refuses_over_budget_and_compares() {
     let (bytes, name) = world_package();
     let tmp = TempDir::new().unwrap();
 
-    // The local run burns 652,166 fuel: a 300k budget is refused, nothing sent.
+    // The local run burns ~652k fuel: a 300k budget is refused, nothing sent.
     let node = world_node(name.clone(), sha(&bytes), Some(bytes.clone()), |_| {
         json(201, world_ok(11, CUBE_10_TICKS))
     });
@@ -946,7 +946,10 @@ fn summon_world_local_check_measures_fuel_refuses_over_budget_and_compares() {
         &summon(&args, tmp.path()),
         "vudo summon --local-check (budget)",
     );
-    assert!(out.contains("burnt 652166 fuel"), "{out}");
+    // The exact figure depends on the vendored cube.wasm build; assert the
+    // behaviour (measured, over budget, refused), not the number.
+    assert!(out.contains("the local run burnt "), "{out}");
+    assert!(out.contains("fuel but the node budget is 300000"), "{out}");
     assert!(out.contains("--force"), "{out}");
     assert!(node.requests().iter().all(|r| r.path != "/api/spirits"));
 

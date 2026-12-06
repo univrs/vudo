@@ -25,7 +25,7 @@
       "path": "world-kernel/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-05T22:15:08Z",
+        "timestamp": "2026-12-06T02:25:54Z",
         "passed": 21,
         "total": 21,
         "node": "v22.22.0"
@@ -54,7 +54,7 @@
       "path": "abi-conformance/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-05T22:14:29Z",
+        "timestamp": "2026-12-06T02:25:03Z",
         "passed": 159,
         "total": 159,
         "node": "v22.22.0"
@@ -85,7 +85,7 @@
       "path": "cube/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-05T22:14:29Z",
+        "timestamp": "2026-12-06T02:25:03Z",
         "passed": 77,
         "total": 77,
         "node": "v22.22.0"
@@ -116,9 +116,9 @@
       "path": "godseye/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-05T23:42:08Z",
-        "passed": 83,
-        "total": 83,
+        "timestamp": "2026-12-06T02:25:54Z",
+        "passed": 99,
+        "total": 99,
         "node": "v22.22.0"
       }
     },
@@ -149,7 +149,7 @@
       "path": "player/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-06T00:41:16Z",
+        "timestamp": "2026-12-06T02:25:54Z",
         "passed": 26,
         "total": 26,
         "node": "v22.22.0"

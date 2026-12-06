@@ -1,18 +1,18 @@
 {
   "source_repo": "univrs-dol",
-  "source_branch": "feat/p5-spatial",
-  "source_commit": "ced66238ec7b6f8f488aa331693aa0165294964a",
+  "source_branch": "detached",
+  "source_commit": "07d24ebf71ef6df4314dcd61c7d476020b0d13c0",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "files": [
     {
       "vendored": "vendor/vudo-world-v1.toml",
       "source": "worlds/abi/vudo-world-v1.toml",
-      "sha256": "0a4becc798f74ce26d9289c4974d08496ab16d86d8e4cdb9f5628c53cf192bfe"
+      "sha256": "f6652feac3d57696ece4ace29eda3a2317ceb4ab7891cf2f8a6a63d6e2ece406"
     },
     {
       "vendored": "vendor/cube.wasm",
       "source": "worlds/spirits/cube/cube.wasm",
-      "sha256": "4756eb70bff874b5fddb3a47ceaca33016c3f0562e68b956cc1f421aa05564e1"
+      "sha256": "7959ff19b1b1d8c0ecbf76af08d7c25fc765027514c08f59e8327047e99b03f2"
     },
     {
       "vendored": "vendor/script_state_hash.hex",
