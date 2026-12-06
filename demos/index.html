@@ -73,6 +73,13 @@
         proves: 'RFC 0003 P5 · §3.5 · §8 · §11.2 · §12 · §14',
         summary: (j) => `${j.passed}/${j.total} checks · ${j.golden ? `golden ${j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden.tick}` : `guest ${j.default_guest} (DEV stand-in, no golden)`}`,
       },
+      {
+        dir: 'player',
+        name: 'player (vudo serve)',
+        purpose: 'The world player vudo serve embeds: any world Spirit on WebGPU or WebGL2 with live input, a HUD with the committed state hash, inspector and timeline, and the vudo.toml sessions replayed rendered and headless against their goldens.',
+        proves: 'RFC 0004 D1c · RFC 0003 §3.5 · §8 · §11.2 · §14',
+        summary: (j) => `${j.passed}/${j.total} checks · golden ${j.golden && j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden ? j.golden.tick : '-'}`,
+      },
     ];
 
     const cards = document.getElementById('cards');

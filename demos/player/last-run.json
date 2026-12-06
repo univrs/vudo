@@ -1,0 +1,166 @@
+{
+  "runner": "demos/player/run.mjs",
+  "node": "v22.22.0",
+  "project": {
+    "name": "cube",
+    "wasm_sha256": "4756eb70bff874b5fddb3a47ceaca33016c3f0562e68b956cc1f421aa05564e1"
+  },
+  "sessions": {
+    "run": {
+      "tick": 634,
+      "hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+      "golden": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d"
+    },
+    "scripted-session": {
+      "tick": 634,
+      "hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+      "golden": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d"
+    },
+    "idle-600-ticks": {
+      "tick": 601,
+      "hash": "a3c13a1817f94adccbb0978255421626bdf70b6d0c7807ebca1f292d38a86b3f",
+      "golden": "a3c13a1817f94adccbb0978255421626bdf70b6d0c7807ebca1f292d38a86b3f"
+    }
+  },
+  "golden": {
+    "expected": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+    "actual": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
+    "tick": 634
+  },
+  "passed": 26,
+  "total": 26,
+  "ok": true,
+  "checks": [
+    {
+      "name": "drift session.script.json == world template script",
+      "ok": true,
+      "detail": "13037 B, sha256 56160f2e8d30817e"
+    },
+    {
+      "name": "drift session.script.json == vudo_vm cube fixture",
+      "ok": true,
+      "detail": "vudo/vudo_vm/tests/fixtures/cube.script.json"
+    },
+    {
+      "name": "drift wasm is the vendored cube (lock + project.json)",
+      "ok": true,
+      "detail": "4756eb70bff874b5… 172307 B"
+    },
+    {
+      "name": "drift goldens == template vudo.toml [[test.golden]]",
+      "ok": true,
+      "detail": "scripted-session b4bffdcb@634, idle-600-ticks a3c13a18@601"
+    },
+    {
+      "name": "drift [run] golden == univrs-dol spirit_cube golden",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1"
+    },
+    {
+      "name": "[run] script reaches its golden",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1 @ tick 634 · 15 ms"
+    },
+    {
+      "name": "[run] batches of 7 + presentation frame() == golden",
+      "ok": true,
+      "detail": "600 packets presented"
+    },
+    {
+      "name": "[run] page loop (timeline + inspect) == golden",
+      "ok": true,
+      "detail": "6 snapshots, 88 inspector frames"
+    },
+    {
+      "name": "[scripted-session] script reaches its golden",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1 @ tick 634 · 7 ms"
+    },
+    {
+      "name": "[scripted-session] batches of 7 + presentation frame() == golden",
+      "ok": true,
+      "detail": "600 packets presented"
+    },
+    {
+      "name": "[scripted-session] page loop (timeline + inspect) == golden",
+      "ok": true,
+      "detail": "6 snapshots, 88 inspector frames"
+    },
+    {
+      "name": "[idle-600-ticks] ticks reaches its golden",
+      "ok": true,
+      "detail": "a3c13a1817f94adc @ tick 601 · 4 ms"
+    },
+    {
+      "name": "[idle-600-ticks] batches of 7 + presentation frame() == golden",
+      "ok": true,
+      "detail": "86 packets presented"
+    },
+    {
+      "name": "[idle-600-ticks] page loop (timeline + inspect) == golden",
+      "ok": true,
+      "detail": "5 snapshots, 88 inspector frames"
+    },
+    {
+      "name": "VCIL of the script session: 48 + 32 x 634 B, last tick 634",
+      "ok": true,
+      "detail": "20336 B"
+    },
+    {
+      "name": "replay session (set_replay + tick) reaches the golden",
+      "ok": true,
+      "detail": "b4bffdcbd52d42c1 @ tick 634"
+    },
+    {
+      "name": "negative: VCIL without magic rejected",
+      "ok": true,
+      "detail": "invalid VCIL log: missing VCIL magic"
+    },
+    {
+      "name": "negative: truncated VCIL rejected",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "negative: a wrong golden hash is a mismatch",
+      "ok": true,
+      "detail": "expected 000000000000… @ tick 634, got b4bffdcbd52d… @ tick 634"
+    },
+    {
+      "name": "negative: a wrong golden tick is a mismatch",
+      "ok": true,
+      "detail": "expected b4bffdcbd52d… @ tick 633, got b4bffdcbd52d… @ tick 634"
+    },
+    {
+      "name": "verdict without a golden is neither pass nor fail",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "negative: project without world_input -> hash differs",
+      "ok": true,
+      "detail": "aee394ba21fa1104 (input CAPABILITY_DENIED)"
+    },
+    {
+      "name": "policy grants only the listed families",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "negative: script with a wrong format or a negative dt rejected",
+      "ok": true,
+      "detail": "unsupported world script format \"x\" (want \"vudo-world-script/1\") | world script step 0: dt_us -1 must be a non-negative integer"
+    },
+    {
+      "name": "negative: malformed project.json rejected",
+      "ok": true,
+      "detail": "project: format \"nope\" (want vudo-player-project/1) | project: unknown capability net | session x: count missing"
+    },
+    {
+      "name": "frames session: 60 frames at 60 Hz = 1 s of dt",
+      "ok": true,
+      "detail": "first dt 16666"
+    }
+  ],
+  "timestamp": "2026-12-06T00:41:16Z"
+}

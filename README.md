@@ -51,6 +51,7 @@ vudo new <name>         # Create new Spirit project
 vudo build              # Compile to WASM
 vudo run                # Execute in sandbox
 vudo test               # Run Spirit tests
+vudo serve              # Play the world Spirit in a local browser player
 
 # Packaging
 vudo pack               # Create .spirit package
@@ -200,7 +201,14 @@ vudo build                           # [build] track = "rust": cargo → wasm32 
 vudo test                            # replays every [[test.golden]] in vudo.toml; non-zero on mismatch
 vudo run --ticks 600                 # headless; prints the committed tick and state hash
 vudo run --script s.json --save-log s.vcil && vudo run --replay s.vcil
+vudo serve [--port 8686] [--open]    # browser player on 127.0.0.1 (rebuilds if src/ is newer)
 ```
+
+`vudo serve` (RFC 0004 D1c) serves `demos/player/`, embedded in the binary together with the
+`demos/_shared` browser host, and the project's wasm. The page renders with WebGPU (WebGL2
+fallback), takes live input, shows the tick and the committed state hash, replays the `[run]` and
+`[[test.golden]]` sessions rendered and headless against their goldens, and adds the inspector and
+timeline when the guest exports them. `--wasm FILE` serves any world wasm without a project.
 
 All of these drive the guest through one shared world driver,
 `vudo_vm::world::driver::WorldDriver` (the loop mycelial-node uses too). Rendering is off by

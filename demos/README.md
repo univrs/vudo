@@ -12,6 +12,7 @@ python3 -m http.server -d demos 8080   # then open http://localhost:8080/
 | [`abi-conformance/`](abi-conformance/) | RFC 0.2.2 §21.4 (the browser half of item 9), §10, §11, §14.2. The browser `vudo_world_v1` host passes all shared fixtures and the ported native-only checks. | `node demos/abi-conformance/run.mjs` |
 | [`cube/`](cube/) | RFC 0003 P4 (§3.5, §11.2, §12.1, §14). The DOL cube Spirit (`univrs-dol worlds/spirits/cube/cube.wasm`) renders through real WebGPU or WebGL2 behind `host_gpu_*`. With rendering denied or unavailable it keeps ticking to the same hash. A headless replay of the recorded input reproduces the live hash and the guest's `VCIL` kernel-input log, and the scripted session reaches the univrs-dol golden. | `node demos/cube/run.mjs` |
 | [`godseye/`](godseye/) | RFC 0003 P5 (§3.5, §8, §11.2, §12, §14). A seeded star system from a 1 m avatar to 10^10 m in i64 sectors. Instanced rendering of every RenderPacket item, Profile B overlays (sector grid, orbit trails, labels, scale bar, top-down minimap) drawn from the guest's InspectorFrame, an entity inspector, and time travel: guest snapshots plus `set_replay` of the guest's VCIL log reproduce the hash recorded live at any past tick. Camera input, `set_focus` and `inspect` never move the hash. | `node demos/godseye/run.mjs` |
+| [`player/`](player/) | RFC 0004 D1c; RFC 0003 §3.5, §8, §11.2, §14. The world player that `vudo serve` embeds (`include_bytes!` of `player/` and the `_shared` files it imports). It plays any world Spirit with WebGPU or WebGL2, live input, a HUD with the committed state hash, inspector and timeline, and replays the `vudo.toml` sessions rendered and headless against their goldens. Here it plays `project.json`: the vendored cube and the world template's sessions, kept identical to what `vudo serve` generates by `vudo/vudo_cli/tests/serve.rs`. | `node demos/player/run.mjs` |
 
 Each runner exits non-zero on any failure and writes `last-run.json`. The catalog page (`index.html`) shows that file as the Spirit's status badge.
 
@@ -121,6 +122,13 @@ To add a world page:
 6. Copy `godseye/run.mjs` sections 2 to 4 for the runner; they only use the export contract.
 
 Kinds are 1 star, 2 planet, 3 moon, 4 asteroid, 5 avatar, 6 ground and 7 frame (orbit pivots and tilts, never drawn). Kind 0 is a body without a spatial component. Unknown kinds keep their number and get a neutral style. The Spirit side, meaning how to write a world Spirit on the shared runtime, is described in univrs-dol `worlds/spirits/runtime/README.md`.
+
+## The world player (`vudo serve`, RFC 0004 D1c)
+
+- **One source.** `player/index.html`, `player/player.js` and `player/session.js` are the page `vudo serve` serves at `/`, `/player.js` and `/session.js`; the `_shared` files are served at `/_shared/`. Both are embedded in the `vudo` binary with `include_bytes!` (`vudo/vudo_cli/src/commands/serve.rs`), so there is no copy to drift. A unit test there checks that every module the page imports, including the lazy renderer imports, is embedded.
+- **Project.** The page loads `project.json` next to itself (`vudo-player-project/1`): the wasm URL and SHA-256, the capabilities to grant (the manifest's plus `[run] capabilities`; every other family is denied), and the sessions (`[run]` first, then each `[[test.golden]]`). `vudo serve` generates it; `player/project.json` is the static one for this catalog demo.
+- **Sessions** run on a manual clock exactly as `vudo test` drives them (`session.js` mirrors `vudo_vm::world::driver`): `script`, `frames`, `ticks` and `replay` (VCIL). The page autoplays the first session rendered (`?play=live|<name>`, `?speed=1|4|max`) and replays every golden headless on load. Then **Play live** switches to the system clock and browser input.
+- **Smoke.** `smoke.mjs` requires player pages to end their autoplayed session on the golden tick and hash with a GPU backend. With a `vudo` binary (`$VUDO_BIN`, or `vudo/target/{debug,release}/vudo`) it also runs the real `vudo serve` on a world-template project (page `vudo-serve`); without one that page is skipped, or fails with `SMOKE_REQUIRE_VUDO=1`.
 
 ## Rendering backends (P4, P5)
 
