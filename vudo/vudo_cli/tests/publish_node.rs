@@ -607,6 +607,7 @@ fn summon_of_a_world_spirit_is_refused_before_invoking() {
     );
     assert!(out.contains("world Spirit"), "{out}");
     assert!(out.contains("vudo serve"), "{out}");
+    assert!(out.contains("--ticks N"), "{out}");
     assert!(
         out.contains(&format!("https://vudo.univrs.io/play/{name}")),
         "{out}"
@@ -661,4 +662,404 @@ fn summon_maps_the_n2_422_answers() {
             .expect("summon posted");
         assert!(post.header("authorization").is_some());
     }
+}
+
+// ── summon a world (RFC 0004 N4) ──────────────────────────────────────────
+
+/// The cube after `init` + 10 ticks (`vudo run cube.wasm --ticks 10`).
+const CUBE_10_TICKS: &str = "78f5065b486b6213064331a445d1d8f9eccb9158b13bb4ba4e87179ad58f9816";
+
+/// An N4 node's 201 for a world run.
+fn world_ok(tick: u64, hash: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": "inst-1", "name": "orb", "version": "0.1.0", "author": "ab",
+        "entry": "world", "state": "completed",
+        "result": [{"tick": tick, "state_hash": hash}],
+        "fuel_consumed": 652_166, "lifecycle": "dormant", "credits_charged": 653,
+        "error": null, "started_at": 0
+    })
+}
+
+/// A node serving the package for `name`/`hash` and answering
+/// `POST /api/spirits` with `spirits`.
+fn world_node(
+    name: String,
+    hash: String,
+    served: Option<Vec<u8>>,
+    spirits: impl Fn(&Req) -> Reply + Send + Sync + 'static,
+) -> MockNode {
+    MockNode::start(move |r| {
+        if r.method == "POST" && r.path == "/api/spirits" {
+            return spirits(r);
+        }
+        if let Some(bytes) = &served {
+            if r.path.starts_with("/api/packages/resolve?") {
+                return json(200, serde_json::json!({"name": name, "hash": hash}));
+            }
+            if r.path == format!("/api/packages/{hash}") {
+                return (200, bytes.clone());
+            }
+        }
+        json(404, serde_json::json!({"error": "not found"}))
+    })
+}
+
+fn posted(node: &MockNode) -> serde_json::Value {
+    let post = node
+        .requests()
+        .into_iter()
+        .find(|r| r.path == "/api/spirits")
+        .expect("summon posted");
+    assert!(post.header("authorization").is_some(), "summon sends auth");
+    serde_json::from_slice(&post.body).unwrap()
+}
+
+fn summon(args: &[&str], dir: &Path) -> Output {
+    let mut all = vec!["summon"];
+    all.extend_from_slice(args);
+    all.extend_from_slice(&["--auth-env", "NEXUS_AUTH"]);
+    vudo(&all, dir, dir, &[("NEXUS_AUTH", "u:p")])
+}
+
+#[test]
+fn template_manifest_signs_a_world_fuel_budget() {
+    let m: Manifest = toml::from_str(
+        &include_str!("../templates/world/manifest.toml.tmpl")
+            .replace("{{name}}", "w")
+            .replace("{{author}}", &"ab".repeat(32)),
+    )
+    .unwrap();
+    assert_eq!(m.resources.and_then(|r| r.fuel), Some(50_000_000));
+}
+
+#[test]
+fn summon_world_ticks_sends_kind_ticks_fuel_and_prints_the_run() {
+    let (bytes, name) = world_package();
+    let hash = sha(&bytes);
+    let node = world_node(name.clone(), hash.clone(), Some(bytes), |_| {
+        json(201, world_ok(11, CUBE_10_TICKS))
+    });
+    let tmp = TempDir::new().unwrap();
+    for target in [name.as_str(), hash.as_str()] {
+        let out = ok(
+            &summon(
+                &[
+                    target, "--node", &node.url, "--ticks", "10", "--fuel", "900000",
+                ],
+                tmp.path(),
+            ),
+            "vudo summon --ticks",
+        );
+        assert!(out.contains("Tick: 11"), "{out}");
+        assert!(
+            out.contains(&format!("State hash: {CUBE_10_TICKS}")),
+            "{out}"
+        );
+        assert!(out.contains("Fuel used: 652166"), "{out}");
+        assert!(out.contains("Credits charged: 653"), "{out}");
+        assert!(out.contains("Budget: 900000"), "{out}");
+        assert!(out.contains("world ran on the node"), "{out}");
+    }
+    let bodies: Vec<serde_json::Value> = node
+        .requests()
+        .into_iter()
+        .filter(|r| r.path == "/api/spirits")
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::json!({"name": name, "kind": "world", "ticks": 10, "fuel": 900_000}),
+            serde_json::json!({"hash": hash, "kind": "world", "ticks": 10, "fuel": 900_000}),
+        ]
+    );
+}
+
+#[test]
+fn summon_world_script_from_a_package_file_sends_it_inline() {
+    let (bytes, name) = world_package();
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("orb.signed.spirit"), &bytes).unwrap();
+    let script = repo().join("vudo/vudo_cli/templates/world/tests/session.script.json");
+    let node = world_node(name, sha(&bytes), None, |_| {
+        json(201, world_ok(634, &"b4".repeat(32)))
+    });
+    let out = ok(
+        &summon(
+            &[
+                "orb.signed.spirit",
+                "--node",
+                &node.url,
+                "--script",
+                script.to_str().unwrap(),
+            ],
+            tmp.path(),
+        ),
+        "vudo summon --script <file>",
+    );
+    assert!(out.contains("Tick: 634"), "{out}");
+    // Budget from the signed manifest; no fuel in the request.
+    assert!(out.contains("Budget: 50000000"), "{out}");
+    let body = posted(&node);
+    let pkg: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    for k in ["manifest", "wasm", "wasm_signature"] {
+        assert_eq!(body[k], pkg[k], "{k}");
+    }
+    assert_eq!(body["kind"], "world");
+    let sent: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&script).unwrap()).unwrap();
+    assert_eq!(body["script"], sent);
+    assert!(
+        body.get("ticks").is_none() && body.get("fuel").is_none(),
+        "{body}"
+    );
+}
+
+#[test]
+fn summon_world_maps_every_node_refusal() {
+    let name = format!("{}/orb@0.1.0", "ab".repeat(32));
+    let wilt = |error: &str, fuel: u64, credits: u64| {
+        let mut v = world_ok(0, "");
+        v["state"] = "failed".into();
+        v["result"] = serde_json::json!([]);
+        v["lifecycle"] = "wilt".into();
+        v["error"] = error.into();
+        v["fuel_consumed"] = fuel.into();
+        v["credits_charged"] = credits.into();
+        v
+    };
+    let mut pre_n2 = world_ok(0, "");
+    pre_n2["entry"] = "main".into();
+    pre_n2["result"] = serde_json::json!([0]);
+    let cases: Vec<(u16, serde_json::Value, Vec<&str>)> = vec![
+        (
+            422,
+            serde_json::json!({"error": "not_a_world_spirit", "abi": "vudo"}),
+            vec!["legacy one-shot Spirit", "without --ticks/--script"],
+        ),
+        (
+            422,
+            serde_json::json!({"error": "unsupported_abi", "abi": "vudo_v9"}),
+            vec!["`vudo_v9`", "unsupported_abi"],
+        ),
+        (
+            422,
+            serde_json::json!({"error": "world_spirit_client_run", "abi": "vudo_world_v1"}),
+            vec!["predates RFC 0004 N4"],
+        ),
+        (
+            400,
+            serde_json::json!({"error": "a world deploy needs exactly one of `ticks` or `script`"}),
+            vec!["refused the world request (400)", "exactly one of"],
+        ),
+        (
+            422,
+            wilt(
+                "world: tick() ran out of fuel after 1000000 (the run's budget)",
+                1_000_000,
+                1_000,
+            ),
+            vec!["ran out of fuel", "Charged 1000 credits for 1000000 fuel", "50000000"],
+        ),
+        (
+            422,
+            wilt(
+                "world: CAPABILITY_DENIED: the guest imports world.time.v1 (host_time_now) but the capability is not granted (grant world_time)",
+                0,
+                0,
+            ),
+            vec!["not charged", "CAPABILITY_DENIED", "sign the missing world_*"],
+        ),
+        (
+            422,
+            wilt("world: not a vudo_world_v1 world Spirit: missing export tick", 0, 0),
+            vec!["not charged", "world.core.v1"],
+        ),
+        (201, pre_n2, vec!["ran `main` one-shot", "predates RFC 0004 N4"]),
+    ];
+    let tmp = TempDir::new().unwrap();
+    for (status, body, expect) in cases {
+        // The package is not readable here (404): the node decides.
+        let reply = body.clone();
+        let node = world_node(name.clone(), String::new(), None, move |_| {
+            json(status, reply.clone())
+        });
+        let out = failed(
+            &summon(&[&name, "--node", &node.url, "--ticks", "10"], tmp.path()),
+            &format!("vudo summon ({status} {body})"),
+        );
+        for e in expect {
+            assert!(out.contains(e), "{status} {body}: missing {e:?} in\n{out}");
+        }
+        assert!(!out.contains("world ran on the node"), "{out}");
+        assert_eq!(posted(&node)["kind"], "world");
+    }
+}
+
+#[test]
+fn summon_world_warns_on_a_budget_the_estimate_exceeds() {
+    let (bytes, name) = world_package();
+    let node = world_node(name.clone(), sha(&bytes), Some(bytes), |_| {
+        json(201, world_ok(2001, &"cd".repeat(32)))
+    });
+    let tmp = TempDir::new().unwrap();
+    // 2000 ticks ≈ 80M fuel > the signed 50M: warned, still sent.
+    let out = ok(
+        &summon(
+            &[
+                &name, "--node", &node.url, "--ticks", "2000", "--fuel", "60000000",
+            ],
+            tmp.path(),
+        ),
+        "vudo summon (over budget estimate)",
+    );
+    assert!(out.contains("above the node cap"), "{out}");
+    assert!(
+        out.contains("cannot raise the signed budget 50000000"),
+        "{out}"
+    );
+    assert!(out.contains("exceeds the node budget 50000000"), "{out}");
+    assert!(out.contains("No node runs more than 50000000"), "{out}");
+    assert_eq!(posted(&node)["fuel"], 60_000_000);
+}
+
+#[test]
+fn summon_world_local_check_measures_fuel_refuses_over_budget_and_compares() {
+    let (bytes, name) = world_package();
+    let tmp = TempDir::new().unwrap();
+
+    // The local run burns 652,166 fuel: a 300k budget is refused, nothing sent.
+    let node = world_node(name.clone(), sha(&bytes), Some(bytes.clone()), |_| {
+        json(201, world_ok(11, CUBE_10_TICKS))
+    });
+    let args = [
+        name.as_str(),
+        "--node",
+        &node.url,
+        "--ticks",
+        "10",
+        "--fuel",
+        "300000",
+        "--local-check",
+    ];
+    let out = failed(
+        &summon(&args, tmp.path()),
+        "vudo summon --local-check (budget)",
+    );
+    assert!(out.contains("burnt 652166 fuel"), "{out}");
+    assert!(out.contains("--force"), "{out}");
+    assert!(node.requests().iter().all(|r| r.path != "/api/spirits"));
+
+    // --force sends anyway; the node agrees with the local run.
+    let mut forced = args.to_vec();
+    forced.push("--force");
+    let out = ok(
+        &summon(&forced, tmp.path()),
+        "vudo summon --local-check --force",
+    );
+    assert!(out.contains("node and local run agree"), "{out}");
+
+    // A node that disagrees fails the cross-host check.
+    let node = world_node(name.clone(), sha(&bytes), Some(bytes), |_| {
+        json(201, world_ok(11, &"ee".repeat(32)))
+    });
+    let out = failed(
+        &summon(
+            &[&name, "--node", &node.url, "--ticks", "10", "--local-check"],
+            tmp.path(),
+        ),
+        "vudo summon --local-check (mismatch)",
+    );
+    assert!(out.contains("cross-host mismatch"), "{out}");
+    assert!(out.contains(CUBE_10_TICKS), "{out}");
+}
+
+#[test]
+fn summon_world_expect_hash_and_golden_fail_on_mismatch() {
+    let name = format!("{}/orb@0.1.0", "ab".repeat(32));
+    let node = world_node(name.clone(), String::new(), None, |_| {
+        json(201, world_ok(11, CUBE_10_TICKS))
+    });
+    let tmp = TempDir::new().unwrap();
+    let base = [name.as_str(), "--node", &node.url, "--ticks", "10"];
+
+    let mut good = base.to_vec();
+    good.extend_from_slice(&["--expect-hash", CUBE_10_TICKS]);
+    let out = ok(
+        &summon(&good, tmp.path()),
+        "vudo summon --expect-hash (match)",
+    );
+    assert!(out.contains("matches --expect-hash"), "{out}");
+
+    let wrong = "00".repeat(32);
+    let mut bad = base.to_vec();
+    bad.extend_from_slice(&["--expect-hash", &wrong]);
+    let o = summon(&bad, tmp.path());
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("state hash mismatch"), "{}", text(&o));
+
+    // --golden NAME: session and expectation from vudo.toml.
+    fs::write(
+        tmp.path().join("vudo.toml"),
+        format!(
+            "[[test.golden]]\nname = \"ten\"\nticks = 10\ntick = 11\nstate_hash = \"{CUBE_10_TICKS}\"\n\n[[test.golden]]\nname = \"wrong-tick\"\nticks = 10\ntick = 12\nstate_hash = \"{CUBE_10_TICKS}\"\n"
+        ),
+    )
+    .unwrap();
+    let out = ok(
+        &summon(&[&name, "--node", &node.url, "--golden", "ten"], tmp.path()),
+        "vudo summon --golden ten",
+    );
+    assert!(out.contains("matches golden ten"), "{out}");
+    let out = failed(
+        &summon(
+            &[&name, "--node", &node.url, "--golden", "wrong-tick"],
+            tmp.path(),
+        ),
+        "vudo summon --golden wrong-tick",
+    );
+    assert!(out.contains("tick mismatch"), "{out}");
+    let out = failed(
+        &summon(
+            &[&name, "--node", &node.url, "--golden", "nope"],
+            tmp.path(),
+        ),
+        "vudo summon --golden nope",
+    );
+    assert!(out.contains("have: ten, wrong-tick"), "{out}");
+    let bodies: Vec<serde_json::Value> = node
+        .requests()
+        .into_iter()
+        .filter(|r| r.path == "/api/spirits")
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert!(bodies
+        .iter()
+        .all(|b| b["ticks"] == 10 && b["kind"] == "world"));
+    assert_eq!(bodies.len(), 4, "nope never posts");
+}
+
+#[test]
+fn legacy_summon_body_is_unchanged() {
+    let name = format!("{}/hello@0.1.0", "ab".repeat(32));
+    let node = world_node(name.clone(), String::new(), None, |_| {
+        json(
+            201,
+            serde_json::json!({
+                "id": "i", "name": "hello", "version": "0.1.0", "author": "ab",
+                "entry": "main", "state": "completed", "result": [42],
+                "fuel_consumed": 10, "error": null, "started_at": 0
+            }),
+        )
+    });
+    let tmp = TempDir::new().unwrap();
+    let out = ok(
+        &summon(&[&name, "--node", &node.url, "-a", "1,2"], tmp.path()),
+        "vudo summon (legacy)",
+    );
+    assert!(out.contains("main ran on the node"), "{out}");
+    assert_eq!(
+        posted(&node),
+        serde_json::json!({"name": name, "entry": "main", "args": [1, 2]})
+    );
 }
