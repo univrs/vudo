@@ -60,11 +60,17 @@ enum Commands {
     /// Package Spirit for distribution
     Pack(PackArgs),
 
+    /// Create (or show) the author's Ed25519 signing key
+    Keygen(KeygenArgs),
+
     /// Sign package with Ed25519 identity
     Sign(SignArgs),
 
-    /// Publish a signed Spirit to a node
+    /// Build, sign and publish a Spirit to a node (vudo.toml [publish])
     Publish(PublishArgs),
+
+    /// Download a Spirit package from a node and verify its signatures
+    Fetch(FetchArgs),
 
     /// Summon (fetch and run) a Spirit on a node by name or hash
     Summon(SummonArgs),
@@ -132,8 +138,10 @@ async fn main() -> Result<()> {
         Commands::Run(args) => commands::run::execute(args, &config).await,
         Commands::Test(args) => commands::test::execute(args, &config).await,
         Commands::Pack(args) => commands::pack::execute(args, &config).await,
+        Commands::Keygen(args) => commands::keygen::execute(args, &config).await,
         Commands::Sign(args) => commands::sign::execute(args, &config).await,
         Commands::Publish(args) => commands::publish::execute(args, &config).await,
+        Commands::Fetch(args) => commands::fetch::execute(args, &config).await,
         Commands::Summon(args) => commands::summon::execute(args, &config).await,
         Commands::Install(args) => commands::install::execute(args, &config).await,
         Commands::Uninstall(args) => commands::uninstall::execute(args, &config).await,

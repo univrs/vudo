@@ -213,7 +213,7 @@ fn restrict_permissions(path: &std::path::Path, mode: u32) -> Result<()> {
     Ok(())
 }
 
-fn load_signing_key(path: &PathBuf) -> Result<SigningKey> {
+pub(crate) fn load_signing_key(path: &PathBuf) -> Result<SigningKey> {
     let key_hex =
         fs::read_to_string(path).with_context(|| format!("Failed to read key from {:?}", path))?;
 

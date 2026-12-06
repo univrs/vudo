@@ -21,7 +21,10 @@
 //! state_hash = "b4bffdcb…"        # expected state hash (64 hex)
 //! ```
 //!
-//! Unknown sections and keys (`[serve]`, `[publish]`, …) are ignored, so
+//! `[publish]` (node, auth reference, providers, pricing) is documented in
+//! `vudo_cli::publish_config`.
+//!
+//! Unknown sections and keys (`[serve]`, …) are ignored, so
 //! later steps can extend the file without breaking older CLIs. Paths are
 //! relative to the directory holding `vudo.toml`.
 
@@ -54,6 +57,9 @@ pub struct ProjectFile {
     /// `[test]`.
     #[serde(default)]
     pub test: TestSection,
+    /// `[publish]` (D4c).
+    #[serde(default)]
+    pub publish: vudo_cli::publish_config::PublishSection,
 }
 
 /// Build track.
@@ -184,8 +190,17 @@ impl Project {
             return Ok(None);
         }
         let text = fs::read_to_string(&path).with_context(|| format!("reading {path:?}"))?;
-        let file: ProjectFile =
-            toml::from_str(&text).with_context(|| format!("parsing {path:?}"))?;
+        // The cause goes into the message (`vudo` prints only the outermost
+        // error), but not the source snippet: a mistyped `[publish] auth`
+        // may hold a secret.
+        let file: ProjectFile = toml::from_str(&text).map_err(|e| {
+            let line = e
+                .span()
+                .map(|s| text[..s.start].matches('\n').count() + 1)
+                .map(|l| format!(" line {l}:"))
+                .unwrap_or_default();
+            anyhow::anyhow!("parsing {path:?}:{line} {}", e.message())
+        })?;
         Ok(Some(Project {
             dir: dir.to_path_buf(),
             file,
