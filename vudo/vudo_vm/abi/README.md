@@ -11,7 +11,7 @@ They were copied from univrs-dol branch `feat/world-abi-v1-revisions` at commit 
 
 The TOML was resynced again from branch `feat/p5-spatial` at commit `8b717df` (RFC 0003 P5 ABI decisions). Notes only again: world.core.v1 gains the guest-owned frame loop (the guest runs the §3.5 accumulator inside `frame()`; no alpha crosses the ABI) and the mandatory `state_hash_ptr() -> i32` export; InputEvent pins physical-pixel pointer units, modifier bits (1 Shift, 2 Ctrl, 4 Alt, 8 Meta), the 100/3 px-per-line wheel conversion and no key auto-repeat; RenderLight pins the directional vector as the travel direction (glTF) and makes point-light shading optional; `host_pointer_lock` documents the asynchronous platform lock. No layout, signature, status or constant changed.
 
-The TOML was resynced again from univrs-dol commit `94b790a` (branch `feat/godseye-provenance`, univrs/dol#78). Notes only: world.core.v1 declares the OPTIONAL guest export `world_id_ptr() -> i32` (the 32-byte WorldId of RFC 0003 §9.2, 0 before `init`; hosts must not require it). No import, layout, signature, status or constant changed.
+The TOML was resynced again from univrs-dol commit `07d24eb` (univrs/dol#78). Notes only: world.core.v1 declares the OPTIONAL guest export `world_id_ptr() -> i32` (the 32-byte WorldId of RFC 0003 §9.2, 0 before `init`; hosts must not require it). No import, layout, signature, status or constant changed.
 
 ## What uses them
 

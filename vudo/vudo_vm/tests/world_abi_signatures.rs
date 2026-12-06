@@ -23,7 +23,7 @@ use wasmtime::{Linker, Module, Store};
 use world_common::*;
 
 /// SHA-256 of univrs-dol `worlds/abi/vudo-world-v1.toml` at commit
-/// `94b790a` (univrs/dol#78: world.core.v1 notes gain the optional
+/// `07d24eb` (univrs/dol#78: world.core.v1 notes gain the optional
 /// `world_id_ptr` export; notes only; recorded in `abi/README.md`).
 const DOL_ABI_TOML_SHA256: &str =
     "f6652feac3d57696ece4ace29eda3a2317ceb4ab7891cf2f8a6a63d6e2ece406";

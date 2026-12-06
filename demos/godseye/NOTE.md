@@ -7,8 +7,8 @@ This is the authoritative version of the God's Eye demo note. It was checked aga
 - **Baseline:** DOL 0.8.3. This is the RFC's "Baseline compiler", the univrs-dol crate version, and `[meta] dol_version` in the ABI TOML.
 - **Steps:** IDs such as D0 and N4 refer to [RFC 0004 §3, "Steps and owners"](https://github.com/univrs/dol/blob/main/worlds/RFC/0004-spirit-developer-path.md#3-steps-and-owners).
 - **What runs:**
-  - the orrery Spirit: [`world.dol`](https://github.com/univrs/dol/blob/94b790a67cb8d481b1e785f2b1d62efd9fce7bd6/worlds/spirits/orrery/world.dol) and [Rust](https://github.com/univrs/dol/tree/94b790a67cb8d481b1e785f2b1d62efd9fce7bd6/worlds/spirits/orrery) at univrs-dol `94b790a`;
-  - the ABI [`vudo-world-v1.toml`](https://github.com/univrs/dol/blob/94b790a67cb8d481b1e785f2b1d62efd9fce7bd6/worlds/abi/vudo-world-v1.toml) at the same commit.
+  - the orrery Spirit: [`world.dol`](https://github.com/univrs/dol/blob/07d24ebf71ef6df4314dcd61c7d476020b0d13c0/worlds/spirits/orrery/world.dol) and [Rust](https://github.com/univrs/dol/tree/07d24ebf71ef6df4314dcd61c7d476020b0d13c0/worlds/spirits/orrery) at univrs-dol `07d24eb`;
+  - the ABI [`vudo-world-v1.toml`](https://github.com/univrs/dol/blob/07d24ebf71ef6df4314dcd61c7d476020b0d13c0/worlds/abi/vudo-world-v1.toml) at the same commit.
 
   `build-info.json` records that commit, the DOL version, the build id and the wasm SHA-256. `demos/revendor.mjs` writes it, and the page shows it in the Provenance panel.
 
@@ -49,7 +49,7 @@ This is the authoritative version of the God's Eye demo note. It was checked aga
 
 - N4 is live (tag `prod-2026-12-05-n4`). Nodes run world Spirits headless through `POST /api/spirits` with `kind: "world"` and either `ticks` or `script`, with rendering off. Each run has a fuel budget, capped at 50,000,000.
 - An orrery frame peaks at about 2.4·10⁸ fuel. That is far over the cap, so the orrery cannot run meaningfully on a node today.
-- Cube-sized worlds are feasible: the cube uses about 20k fuel per tick and about 25.2M for its full script ([`world.dol`](https://github.com/univrs/dol/blob/94b790a67cb8d481b1e785f2b1d62efd9fce7bd6/worlds/spirits/cube/world.dol) at `94b790a`).
+- Cube-sized worlds are feasible: the cube uses about 260k fuel to initialise plus about 39k per tick, 25.2M for its full script ([`world.dol`](https://github.com/univrs/dol/blob/07d24ebf71ef6df4314dcd61c7d476020b0d13c0/worlds/spirits/cube/world.dol) at `07d24eb`).
 - Cross-host agreement with a node is pending a `vudo summon` world mode, which is in progress separately.
 - No orrery package is published, and the page never calls nexus.
 
