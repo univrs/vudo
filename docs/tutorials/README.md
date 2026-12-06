@@ -12,6 +12,10 @@ A **world Spirit** is a deterministic WebAssembly world: the same input always p
 
 Every command in these tutorials was run verbatim on 2026-12-06 with vudo at `c70415b`. The design behind them is [RFC 0004](https://github.com/univrs/dol/blob/main/worlds/RFC/0004-spirit-developer-path.md).
 
-Tutorial 5 was run against a local mock of an N4 node only, not yet against nexus.univrs.io itself.
+Tutorial 5 has also been run live against nexus.univrs.io (2026-12-06): cube@0.1.1 reached the same tick, state hash and fuel (25,201,638) on the node as on the author's machine.
 
-**Not yet available:** writing a world's behaviour in DOL instead of Rust (RFC 0004 D2/D3).
+**Worlds written in DOL:** a world's behaviour can be written in DOL alone (RFC 0004 D2, D3a). [hello-dol](https://github.com/univrs/dol/tree/main/worlds/spirits/hello-dol) has no Rust at all: its tick, input and SHA-256 state hash are DOL, and it is published and run on nexus.univrs.io like any other world.
+
+**Not yet available:**
+- `vudo new` / `vudo build` for a DOL-only world. Build one with the univrs-dol compiler, as hello-dol's `build.sh` does.
+- Richer worlds in DOL. Arrays, u16/u32 types, `as` casts and multi-file imports are still missing (RFC 0004 D3), so worlds like cube keep their behaviour in Rust.
