@@ -12,6 +12,9 @@ vudo run --ticks 600       # init + tick() x 600, headless
 vudo run --script tests/session.script.json --save-log session.vcil
 vudo run --replay session.vcil
 vudo serve --open          # play it in the browser at http://127.0.0.1:8686/
+vudo publish               # sign and publish ([publish] in vudo.toml)
+vudo summon <author>/{{name}}@0.1.0 --golden scripted-session
+                           # run it on a node, check the node's hash
 ```
 
 Needs Rust via rustup (the pinned toolchain and the wasm32 target install
@@ -23,7 +26,8 @@ on first build) and network access to fetch univrs/dol.
 - `tests/session.script.json`: a scripted input session
   (`vudo-world-script/1`: per frame, advance the clock `dt_us`, queue
   `events`, call `frame()`, then `tick()` if `tick`).
-- `manifest.toml`: the signed Spirit manifest; `vudo.toml`: the project.
+- `manifest.toml`: the signed Spirit manifest (`[resources] fuel` is the
+  budget for a run on a node, at most 50M); `vudo.toml`: the project.
 
 Changing `world.dol` or `src/` changes the state hash on purpose: run
 `vudo test --bless` to re-pin the goldens, and commit them.

@@ -15,6 +15,12 @@
 //!   its verified path, and runs it. `201` = the run completed; `422` = it ran
 //!   and failed, or (RFC 0004 C4) it is a world Spirit
 //!   (`world_spirit_client_run`) or has an unknown ABI (`unsupported_abi`).
+//! * **World run** (RFC 0004 N4): the same `POST /api/spirits` with
+//!   `"kind": "world"` and exactly one of `"ticks": N` or `"script": {…}`
+//!   (`vudo-world-script/1`) drives a headless world instance with the shared
+//!   driver; `fuel` is the budget for the whole run ([`node_fuel_budget`]).
+//!   `201` answers `result: [{tick, state_hash}]`, entry `"world"`; see
+//!   [`Node::summon_world`] for every refusal.
 //! * **Read** (public, RFC 0004 C3): `GET /api/packages/<hash>` serves the
 //!   exact bytes; `GET /api/packages/resolve?name=…` maps a name to a hash
 //!   (rate-limited: 1 r/s, so answers are cached per [`Node`]).
@@ -152,6 +158,9 @@ pub struct Instance {
     #[serde(default)]
     pub credits_charged: u64,
     pub error: Option<String>,
+    /// DOLOS lifecycle (`dormant`, `wilt`, …); absent on old nodes.
+    #[serde(default)]
+    pub lifecycle: Option<String>,
 }
 
 /// Which Spirit to summon: a name `author/name@version` or a content hash.
@@ -194,6 +203,189 @@ pub struct Summon {
     pub fuel: Option<u64>,
 }
 
+/// A node's fuel cap for one run (`NODE_MAX_FUEL` in mycelial-node).
+pub const NODE_MAX_FUEL: u64 = 50_000_000;
+
+/// The budget a node uses when neither the request nor the signed manifest
+/// sets one (`DEFAULT_FUEL` in mycelial-node).
+pub const NODE_DEFAULT_FUEL: u64 = 1_000_000;
+
+/// The fuel budget a node gives a run (`limits_for` in mycelial-node): a
+/// requested budget may lower the manifest's signed `resources.fuel`, never
+/// raise it; without either it is [`NODE_DEFAULT_FUEL`]; always capped at
+/// [`NODE_MAX_FUEL`].
+pub fn node_fuel_budget(signed: Option<u64>, requested: Option<u64>) -> u64 {
+    match (requested, signed) {
+        (Some(r), Some(d)) => r.min(d),
+        (r, d) => r.or(d).unwrap_or(NODE_DEFAULT_FUEL),
+    }
+    .clamp(1, NODE_MAX_FUEL)
+}
+
+/// What a world run on a node executes (RFC 0004 N4).
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorldSession {
+    /// `init()` then `tick()` × N.
+    Ticks(u64),
+    /// A `vudo-world-script/1` input script, sent as JSON.
+    Script(Value),
+}
+
+/// Which package a world run uses: a published one by name or hash, or a
+/// signed package sent inline.
+#[derive(Debug, Clone)]
+pub enum Source {
+    Target(Target),
+    Package(Box<SignedPackage>),
+}
+
+/// A world summon: drive `session` headless on the node.
+#[derive(Debug, Clone)]
+pub struct WorldSummon {
+    pub source: Source,
+    pub session: WorldSession,
+    /// Budget for the whole run; may only lower the signed one.
+    pub fuel: Option<u64>,
+}
+
+impl WorldSummon {
+    /// The `POST /api/spirits` body.
+    pub fn body(&self) -> Result<Value> {
+        let mut body = match &self.source {
+            Source::Target(Target::Name(n)) => serde_json::json!({ "name": n }),
+            Source::Target(Target::Hash(h)) => serde_json::json!({ "hash": h }),
+            Source::Package(p) => serde_json::to_value(p.as_ref())?,
+        };
+        body["kind"] = Value::from("world");
+        match &self.session {
+            WorldSession::Ticks(n) => body["ticks"] = Value::from(*n),
+            WorldSession::Script(s) => body["script"] = s.clone(),
+        }
+        if let Some(f) = self.fuel {
+            body["fuel"] = Value::from(f);
+        }
+        Ok(body)
+    }
+
+    fn shown(&self) -> String {
+        match &self.source {
+            Source::Target(Target::Name(n)) | Source::Target(Target::Hash(n)) => n.clone(),
+            Source::Package(p) => p.name(),
+        }
+    }
+}
+
+/// A world run a node completed.
+#[derive(Debug, Clone)]
+pub struct WorldRunResult {
+    pub instance: Instance,
+    /// Committed world tick, if the guest exports `world_tick`.
+    pub tick: Option<u64>,
+    /// Committed state hash, 64 lower-case hex.
+    pub state_hash: String,
+}
+
+/// Why a world Spirit was summoned without a session.
+pub fn not_a_world_message(target: &str) -> String {
+    format!(
+        "{target} is a legacy one-shot Spirit (abi \"vudo\"), not a world Spirit: \
+         summon it without --ticks/--script (`vudo summon {target} --entry main`)"
+    )
+}
+
+/// A node's answer to a world summon that did not complete, as a clear
+/// message (`base` names the node).
+fn world_run_error(
+    status: reqwest::StatusCode,
+    text: &str,
+    shown: &str,
+    base: &str,
+    sent_auth: bool,
+) -> anyhow::Error {
+    let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+    let error = v["error"].as_str().unwrap_or_default();
+    match (status.as_u16(), error) {
+        (422, "world_spirit_client_run") => anyhow::anyhow!(
+            "node {base} does not run world Spirits yet: it answered 422 world_spirit_client_run \
+             to kind \"world\", so it predates RFC 0004 N4 (prod-2026-12-05-n4). \
+             Use an N4 node, or run the world locally with `vudo run`"
+        ),
+        (422, "not_a_world_spirit") => anyhow::anyhow!("{}", not_a_world_message(shown)),
+        (422, "unsupported_abi") => api_error(status, text, sent_auth),
+        (422, _) if v.get("lifecycle").is_some() || v.get("fuel_consumed").is_some() => {
+            match serde_json::from_value::<Instance>(v.clone()) {
+                Ok(i) => world_wilt_error(&i),
+                Err(_) => anyhow::anyhow!("node answered 422: {text}"),
+            }
+        }
+        (400, _) => anyhow::anyhow!(
+            "the node refused the world request (400): {}",
+            if error.is_empty() { text.trim() } else { error }
+        ),
+        _ => api_error(status, text, sent_auth),
+    }
+}
+
+/// A world instance that wilted on the node (422 with an instance body).
+fn world_wilt_error(i: &Instance) -> anyhow::Error {
+    let error = i.error.as_deref().unwrap_or("unknown error");
+    if error.contains("out of fuel") {
+        return anyhow::anyhow!(
+            "the world ran out of fuel on the node: {error}. Charged {} credits for {} fuel burnt \
+             (instance {}). Shorten the session, or raise the budget: --fuel can only lower the \
+             manifest's signed [resources] fuel (re-sign to raise it), and the node caps every run \
+             at {NODE_MAX_FUEL}",
+            i.credits_charged,
+            i.fuel_consumed,
+            i.id
+        );
+    }
+    if i.fuel_consumed == 0 && i.credits_charged == 0 {
+        let hint = if error.contains("CAPABILITY_DENIED") {
+            ": sign the missing world_* capabilities in manifest.toml `capabilities` and publish again"
+        } else if error.contains("not a vudo_world_v1 world Spirit") {
+            ": the module does not export the world.core.v1 set (init, tick, state_hash_ptr, …)"
+        } else {
+            ""
+        };
+        return anyhow::anyhow!(
+            "the node refused to run the world before any guest code ran (lifecycle wilt, not \
+             charged): {error}{hint}"
+        );
+    }
+    anyhow::anyhow!(
+        "the world failed on the node after {} fuel (charged {} credits, instance {}): {error}",
+        i.fuel_consumed,
+        i.credits_charged,
+        i.id
+    )
+}
+
+/// Parse a node's 201 answer to a world summon.
+fn world_run_result(text: &str, base: &str) -> Result<WorldRunResult> {
+    let instance: Instance =
+        serde_json::from_str(text).with_context(|| format!("unexpected answer: {text}"))?;
+    let first = instance.result.first();
+    let state_hash = first
+        .and_then(|r| r["state_hash"].as_str())
+        .filter(|h| is_content_hash(h))
+        .map(str::to_string);
+    let Some(state_hash) = state_hash.filter(|_| instance.entry == "world") else {
+        bail!(
+            "node {base} ran `{}` one-shot instead of a world session (result {}): it predates \
+             RFC 0004 N4 and ignored kind \"world\"",
+            instance.entry,
+            Value::from(instance.result.clone())
+        );
+    };
+    let tick = first.and_then(|r| r["tick"].as_u64());
+    Ok(WorldRunResult {
+        instance,
+        tick,
+        state_hash,
+    })
+}
+
 /// Where the browser player lives (RFC 0004 D4c).
 pub const PLAY_BASE: &str = "https://vudo.univrs.io/play";
 
@@ -220,11 +412,12 @@ pub fn is_world_spirit(manifest: &Manifest, wasm: &[u8]) -> bool {
             .unwrap_or(false)
 }
 
-/// Why a world Spirit is not summoned, and where to play it instead.
+/// Why a world Spirit is not summoned one-shot, and how to run it instead.
 pub fn world_spirit_message(target: &str) -> String {
     format!(
         "this is a world Spirit (abi {WORLD_ABI}): nodes cannot run it one-shot. \
-         Play it locally with `vudo serve` (or headless with `vudo run`), \
+         Run it on the node as a world session with `vudo summon {target} --ticks N` \
+         (or `--script FILE`), play it locally with `vudo serve` (or headless with `vudo run`), \
          or in the browser at {}",
         play_url(target)
     )
@@ -537,6 +730,29 @@ impl Node {
         }
         Ok(instance)
     }
+
+    /// Run a world session on the node (`POST /api/spirits` with
+    /// `kind: "world"`, authenticated, RFC 0004 N4). `Ok` only for a 201
+    /// with a committed state hash. Every refusal becomes a clear message:
+    /// 400 bad kind/session, 422 `not_a_world_spirit` / `unsupported_abi` /
+    /// `world_spirit_client_run` (a pre-N4 node), and 422 instances that
+    /// wilted (out of fuel: charged for the fuel burnt; refused at load:
+    /// not charged).
+    pub async fn summon_world(&self, req: &WorldSummon) -> Result<WorldRunResult> {
+        let body = req.body()?;
+        let http = self.http.post(self.url("/api/spirits")).json(&body);
+        let (status, text) = self.send(self.with_auth(http)).await?;
+        if status != reqwest::StatusCode::CREATED {
+            return Err(world_run_error(
+                status,
+                &text,
+                &req.shown(),
+                &self.base,
+                self.auth.is_some(),
+            ));
+        }
+        world_run_result(&text, &self.base)
+    }
 }
 
 #[cfg(test)]
@@ -674,5 +890,67 @@ mod tests {
             format!("https://vudo.univrs.io/play/{name}")
         );
         assert_eq!(dht_name_key(&name), format!("/dolos/spirit-name/{name}"));
+    }
+
+    #[test]
+    fn node_fuel_budget_mirrors_the_node() {
+        // A request lowers the signed budget, never raises it.
+        assert_eq!(node_fuel_budget(Some(50_000_000), Some(900_000)), 900_000);
+        assert_eq!(node_fuel_budget(Some(500_000), Some(900_000)), 500_000);
+        // Either alone; neither: the node default.
+        assert_eq!(node_fuel_budget(Some(7), None), 7);
+        assert_eq!(node_fuel_budget(None, Some(7)), 7);
+        assert_eq!(node_fuel_budget(None, None), NODE_DEFAULT_FUEL);
+        // Always capped.
+        assert_eq!(node_fuel_budget(Some(u64::MAX), None), NODE_MAX_FUEL);
+        assert_eq!(node_fuel_budget(None, Some(80_000_000)), NODE_MAX_FUEL);
+    }
+
+    #[test]
+    fn world_summon_bodies_carry_kind_session_and_fuel() {
+        let hash = "0f".repeat(32);
+        let ticks = WorldSummon {
+            source: Source::Target(Target::Hash(hash.clone())),
+            session: WorldSession::Ticks(10),
+            fuel: Some(900_000),
+        };
+        assert_eq!(
+            ticks.body().unwrap(),
+            serde_json::json!({"hash": hash, "kind": "world", "ticks": 10, "fuel": 900_000})
+        );
+        let script = serde_json::json!({"format": "vudo-world-script/1", "steps": []});
+        let key = SigningKey::generate();
+        let pkg = SignedPackage::sign(manifest_for(&key), WASM, &key).unwrap();
+        let inline = WorldSummon {
+            source: Source::Package(Box::new(pkg.clone())),
+            session: WorldSession::Script(script.clone()),
+            fuel: None,
+        };
+        let b = inline.body().unwrap();
+        assert_eq!(b["kind"], "world");
+        assert_eq!(b["script"], script);
+        assert_eq!(b["wasm"], Value::from(pkg.wasm));
+        assert!(b.get("ticks").is_none() && b.get("fuel").is_none(), "{b}");
+    }
+
+    #[test]
+    fn world_run_answers_parse_or_say_pre_n4() {
+        let h = "b4".repeat(32);
+        let ok = serde_json::json!({
+            "id": "i1", "name": "w", "version": "0.1.0", "author": "a", "entry": "world",
+            "state": "completed", "result": [{"tick": 634, "state_hash": h}],
+            "fuel_consumed": 25_201_593u64, "credits_charged": 3, "error": null,
+            "lifecycle": "dormant", "started_at": 0
+        });
+        let r = world_run_result(&ok.to_string(), "http://n").unwrap();
+        assert_eq!((r.tick, r.state_hash.as_str()), (Some(634), h.as_str()));
+        assert_eq!(r.instance.fuel_consumed, 25_201_593);
+
+        // A pre-N2 node ignores `kind` and runs `main` one-shot.
+        let mut one_shot = ok.clone();
+        one_shot["entry"] = "main".into();
+        one_shot["result"] = serde_json::json!([0]);
+        let e = world_run_result(&one_shot.to_string(), "http://n").unwrap_err();
+        assert!(e.to_string().contains("predates RFC 0004 N4"), "{e}");
     }
 }

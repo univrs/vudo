@@ -167,6 +167,8 @@ fn new_world_template_scaffolds_a_world_project() {
     assert_eq!(m.abi.as_deref(), Some("vudo_world_v1"));
     assert_eq!(m.world.as_ref().unwrap().fixed_hz, 60);
     assert_eq!(m.capabilities.len(), 3);
+    // Signed world-run budget (RFC 0004 N4): the node cap.
+    assert_eq!(m.resources.as_ref().and_then(|r| r.fuel), Some(50_000_000));
     let cargo = fs::read_to_string(p.join("Cargo.toml")).unwrap();
     assert!(cargo.contains("name = \"my-world\""), "{cargo}");
     assert!(!cargo.contains("{{"), "unfilled placeholder:\n{cargo}");
