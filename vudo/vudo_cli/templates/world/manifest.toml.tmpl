@@ -9,6 +9,15 @@ abi = "vudo_world_v1"
 # The vudo_world_v1 families the guest imports (time, input, render).
 capabilities = ["world_time", "world_input", "world_render"]
 
+# Signed fuel budget. On a node (`vudo summon --ticks N | --script FILE`) it
+# is the budget for the whole world run: a request may only lower it, and
+# nodes cap every run at 50_000_000 (without it a node allows 1_000_000).
+# The cube burns ≈260k for init and ≈40k per tick: the scripted session
+# (tick 634) needs ≈25.2M, so 50M covers about 1_200 ticks. Locally,
+# `vudo run` / `vudo test` use it per call. Not part of the state hash.
+[resources]
+fuel = 50_000_000
+
 [world]
 exports = ["init", "tick", "frame", "state_hash_ptr", "world_tick"]
 fixed_hz = 60
