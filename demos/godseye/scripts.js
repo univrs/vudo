@@ -129,3 +129,34 @@ export function orreryScript(look = 0) {
     return step;
   });
 }
+
+// ---------------------------------------------------------------------------
+// The other primitive worlds. The cube's session is cube/scripts.js
+// cubeScript(look) (dol spirit_cube.rs script(look); 600 frames, tick 634).
+// helloScript() is a line-for-line port of `run()` in univrs-dol
+// worlds/host/native/tests/spirit_hello_dol.rs: 600 frames with uneven
+// frame times, one 300 ms hitch, D then A held, a focus loss and an
+// unrelated key (W). It ends at tick 621 on the dol golden
+// worlds/conformance/spirit_hello_dol/script_state_hash.hex.
+// ---------------------------------------------------------------------------
+
+export { cubeScript, CUBE_FRAMES, CUBE_FINAL_TICK } from '../cube/scripts.js';
+
+/** hello-dol scripted session: frames and the committed tick it ends on. */
+export const HELLO = Object.freeze({ FRAMES: 600, FINAL_TICK: 621 });
+
+/** @returns {Step[]} */
+export function helloScript() {
+  const dts = [16_667, 16_666, 8_000, 33_334, 16_667, 25_000, 4_000];
+  /** @type {Record<number, Ev[]>} */
+  const at = {
+    30: [down(KEY.D)],
+    200: [up(KEY.D), down(KEY.W)],
+    260: [up(KEY.W)],
+    300: [down(KEY.A)],
+    420: [ev(7, 0)],
+    450: [down(KEY.A)],
+    520: [up(KEY.A)],
+  };
+  return Array.from({ length: HELLO.FRAMES }, (_, i) => ({ dt_us: i === 333 ? 300_000 : dts[i % dts.length], events: (at[i] ?? []).map((e) => ({ ...e })) }));
+}

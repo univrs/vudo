@@ -76,36 +76,46 @@ writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n');
 
 // Build facts for the page's Provenance panel, written in the same step as
 // the lock so they cannot drift from it (vendor-check.mjs verifies them).
-if (lock.build_info) {
-  const info = buildInfo(lock, commit);
-  writeFileSync(join(demoDir, lock.build_info.out), JSON.stringify(info, null, 2) + '\n');
-  console.log(`wrote demos/${demo}/${lock.build_info.out}: dol ${info.dol_version} @ ${commit.slice(0, 7)}, build ${info.build_id}`);
+// `build_info` is one entry or an array (one per vendored world, godseye).
+for (const bi of lock.build_info ? [lock.build_info].flat() : []) {
+  const info = buildInfo(lock, bi, commit);
+  writeFileSync(join(demoDir, bi.out), JSON.stringify(info, null, 2) + '\n');
+  console.log(`wrote demos/${demo}/${bi.out}: dol ${info.dol_version} @ ${commit.slice(0, 7)}, build ${info.build_id}`);
 }
 console.log(`\ndemos/${demo}: ${changed} of ${lock.files.length} file(s) changed; lock now at univrs-dol ${commit.slice(0, 7)} (${branch}).`);
 console.log(`Next: git diff demos/${demo}  ->  node demos/test-all.mjs`);
 
 /**
- * build-info.json for `lock.build_info` = {out, wasm, spirit_dir}: the DOL
- * version (univrs-dol Cargo.toml at `commit`), the commit, the pinned Spirit
- * toolchain, and the vendored wasm's SHA-256. The wasm is byte-reproducible
- * (worlds/spirits/build-spirit.sh, `build.sh --check` in univrs-dol CI), so
- * the build id is derived from the commit and the bytes.
- * @param {any} lock @param {string} commit
+ * Build facts for one `build_info` entry = {out, wasm, spirit_dir, track?,
+ * dol_source?}: the DOL version (univrs-dol Cargo.toml at `commit`), the
+ * commit, the toolchain, and the vendored wasm's SHA-256. The wasm is
+ * byte-reproducible (`build.sh --check` in univrs-dol CI), so the build id
+ * is derived from the commit and the bytes.
+ *   track 'rust' (default): world.dol data + Rust, built with the Spirit's
+ *     pinned rust-toolchain.toml;
+ *   track 'dol': the whole Spirit is DOL (`dol_source`, e.g. hello.dol),
+ *     compiled to wasm by dol itself; there are no Rust sources.
+ * @param {any} lock @param {any} bi @param {string} commit
  */
-function buildInfo(lock, commit) {
-  const bi = lock.build_info;
+function buildInfo(lock, bi, commit) {
+  const track = bi.track ?? 'rust';
   const entry = lock.files.find((/** @type {any} */ f) => f.vendored === bi.wasm);
   if (!entry) throw new Error(`build_info.wasm ${bi.wasm} is not a lock entry`);
   const cargo = git('show', `${commit}:Cargo.toml`).toString();
   const version = /^\[package\][^[]*?^version\s*=\s*"([^"]+)"/ms.exec(cargo)?.[1];
   if (!version) throw new Error('univrs-dol Cargo.toml has no [package] version');
-  const tc = git('show', `${commit}:${bi.spirit_dir}/rust-toolchain.toml`).toString();
-  const toolchain = /^channel\s*=\s*"([^"]+)"/m.exec(tc)?.[1] ?? 'unknown';
+  const toolchain = track === 'rust'
+    ? /^channel\s*=\s*"([^"]+)"/m.exec(git('show', `${commit}:${bi.spirit_dir}/rust-toolchain.toml`).toString())?.[1] ?? 'unknown'
+    : `dol ${version}`;
   const spirit = bi.spirit_dir.split('/').at(-1);
   // Sources the page links to, pinned to `commit` (they must exist there).
+  // `world_dol` is the Spirit's .dol source (world.dol, or the whole Spirit
+  // for track 'dol'); `rust` is absent when the Spirit has no Rust.
+  /** @type {Record<string, string>} */
   const sources = {
-    world_dol: `${bi.spirit_dir}/world.dol`,
+    world_dol: `${bi.spirit_dir}/${bi.dol_source ?? 'world.dol'}`,
     spirit: bi.spirit_dir,
+    ...(track === 'rust' ? { rust: `${bi.spirit_dir}/src` } : {}),
     abi: 'worlds/abi/vudo-world-v1.toml',
     rfc_0003: 'worlds/RFC/0003-correctness-execution-contract.md',
     rfc_0004: 'worlds/RFC/0004-spirit-developer-path.md',
@@ -117,8 +127,11 @@ function buildInfo(lock, commit) {
     dol_version: version,
     dol_commit: commit,
     build_id: `${spirit}-${commit.slice(0, 12)}-${entry.sha256.slice(0, 12)}`,
+    track,
     toolchain,
-    build: `${bi.spirit_dir}/build.sh (reproducible; univrs-dol CI runs build.sh --check)`,
+    build: track === 'rust'
+      ? `${bi.spirit_dir}/build.sh (reproducible; univrs-dol CI runs build.sh --check)`
+      : `${bi.spirit_dir}/build.sh (dol compiles ${bi.dol_source ?? 'world.dol'} straight to wasm; univrs-dol tests/wasm_execution.rs checks it)`,
     wasm: { path: bi.wasm, source: entry.source, sha256: entry.sha256 },
     repo: 'https://github.com/univrs/dol',
     sources,

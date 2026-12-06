@@ -226,7 +226,7 @@
     {
       "name": "[cube] replay headless == live hash",
       "ok": true,
-      "detail": "634 ticks, 12 events, 675 logged host results, 9.9 ms"
+      "detail": "634 ticks, 12 events, 675 logged host results, 10.1 ms"
     },
     {
       "name": "[cube] replay reproduces the guest VCIL log byte for byte",
@@ -366,7 +366,7 @@
     {
       "name": "[dev] replay headless == live hash",
       "ok": true,
-      "detail": "644 ticks, 57 events, 46 logged host results, 6.1 ms"
+      "detail": "644 ticks, 57 events, 46 logged host results, 6.0 ms"
     },
     {
       "name": "[dev] replay of the render-denied log == live hash",
@@ -429,5 +429,5 @@
       "detail": "-3 -2 -1, adapter called 1x"
     }
   ],
-  "timestamp": "2026-12-06T02:25:03Z"
+  "timestamp": "2026-12-06T04:22:53Z"
 }

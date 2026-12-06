@@ -1,13 +1,27 @@
 {
   "source_repo": "univrs-dol",
   "source_branch": "detached",
-  "source_commit": "07d24ebf71ef6df4314dcd61c7d476020b0d13c0",
+  "source_commit": "2ec74ff726bda6f46cdfff7cfa4fa5d38768dbc2",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
-  "build_info": {
-    "out": "build-info.json",
-    "wasm": "vendor/orrery.wasm",
-    "spirit_dir": "worlds/spirits/orrery"
-  },
+  "build_info": [
+    {
+      "out": "build-info.json",
+      "wasm": "vendor/orrery.wasm",
+      "spirit_dir": "worlds/spirits/orrery"
+    },
+    {
+      "out": "build-info-cube.json",
+      "wasm": "vendor/cube.wasm",
+      "spirit_dir": "worlds/spirits/cube"
+    },
+    {
+      "out": "build-info-hello-dol.json",
+      "wasm": "vendor/hello.wasm",
+      "spirit_dir": "worlds/spirits/hello-dol",
+      "track": "dol",
+      "dol_source": "hello.dol"
+    }
+  ],
   "files": [
     {
       "vendored": "vendor/orrery.wasm",
@@ -23,6 +37,31 @@
       "vendored": "vendor/inspector_frame_t121_sha256.hex",
       "source": "worlds/conformance/spirit_orrery/inspector_frame_t121_sha256.hex",
       "sha256": "713febc0ddb6a1539ec86d3db19213239823d2a9e61d30b1386854d112d93910"
+    },
+    {
+      "vendored": "vendor/cube.wasm",
+      "source": "worlds/spirits/cube/cube.wasm",
+      "sha256": "7959ff19b1b1d8c0ecbf76af08d7c25fc765027514c08f59e8327047e99b03f2"
+    },
+    {
+      "vendored": "vendor/cube_script_state_hash.hex",
+      "source": "worlds/conformance/spirit_cube/script_state_hash.hex",
+      "sha256": "10e62f9f655541bafc967bc0aacbf43dcc2b6bb6c897d8cca616ddaf9d9e54a3"
+    },
+    {
+      "vendored": "vendor/hello.wasm",
+      "source": "worlds/spirits/hello-dol/hello.wasm",
+      "sha256": "673c8b56a43945d3b973181755cbbcd94d41d0a4c5e8e677bf729920b10607a7"
+    },
+    {
+      "vendored": "vendor/hello_script_state_hash.hex",
+      "source": "worlds/conformance/spirit_hello_dol/script_state_hash.hex",
+      "sha256": "60402fac8306201df699295f162af37c947888ff12fa01add7a1d4c68e7cad56"
+    },
+    {
+      "vendored": "vendor/hello_ticks_600_state_hash.hex",
+      "source": "worlds/conformance/spirit_hello_dol/ticks_600_state_hash.hex",
+      "sha256": "92177acf9e1fbafb4bf1c06ba9c0398e0d747293e73db28611d9ad21c7a1bc5f"
     }
   ]
 }
