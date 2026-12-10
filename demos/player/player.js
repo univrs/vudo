@@ -134,6 +134,10 @@ let cur = /** @type {any} */ (null);
 let travel = null;
 const timeline = new Timeline({ every: 120 });
 let travelMissing = /** @type {string[]} */ ([]);
+/** Records the run's tick on the timeline; a guest without the time-travel
+ * exports (a DOL-only world) has no timeline, as on the God's Eye page.
+ * @param {SpiritRun} r */
+const observe = (r) => { if (!missingTravelExports(r).length) timeline.observe(r); };
 /** @type {{name:string, done:boolean, tick:number, hash:string, verdict:{ok:boolean|null, detail:string}, error:string|null}|null} */
 let sessionResult = null;
 const activeRun = () => (travel ? travel.run : cur.run);
@@ -164,7 +168,7 @@ async function startLive() {
   io.setHost(h);
   mode = 'live';
   const s = r.init();
-  timeline.observe(r);
+  observe(r);
   log(`live: init() -> ${statusName(s)} · system clock · browser input on`);
   canvas.focus();
 }
@@ -189,7 +193,7 @@ async function startSession(i) {
   mode = 'session';
   pace.simUs = 0; pace.usedUs = 0; pace.owed = 0;
   sessionResult = null;
-  timeline.observe(r);
+  observe(r);
   badge('session-badge', 'idle', 'running');
   $('sess-info').textContent = `${spec.name} (${spec.from}, ${spec.kind}${spec.count ? ` ${spec.count}` : ''}) · ${cur.player.total} units`;
   $('sess-golden').textContent = spec.golden ? `${spec.golden.state_hash}${spec.golden.tick == null ? '' : ` @ tick ${spec.golden.tick}`}` : 'none';
@@ -377,7 +381,7 @@ function stepSession(/** @type {number} */ elapsedMs) {
     pace.owed -= n;
     if (n > 0) p.advance(n, true);
   }
-  timeline.observe(cur.run);
+  observe(cur.run);
   $('progress').style.width = `${p.total ? (100 * Math.min(p.done ? p.total : p.pos, p.total)) / p.total : 100}%`;
   if (p.done) finishSession();
 }
@@ -390,7 +394,7 @@ function loop(/** @type {number} */ now) {
   applyCaps(h);
   try {
     if (travel) travel.run.frame();
-    else if (mode === 'live') { cur.run.frame(); timeline.observe(cur.run); }
+    else if (mode === 'live') { cur.run.frame(); observe(cur.run); }
     else if (mode === 'session') stepSession(elapsed);
     else cur.run.frame(); // done: present only; the manual clock is still, so nothing ticks
   } catch (e) {
