@@ -79,7 +79,26 @@ jobs:
           DEMOS_STRICT_DRIFT: '1'
         run: node demos/test-all.mjs
 
+      # The vudo-serve smoke pages run the real `vudo serve` binary. Without
+      # it smoke.mjs skips them, so build it and require it.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            vudo/target
+          key: ${{ runner.os }}-vudo-cli-${{ hashFiles('vudo/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-vudo-cli-
+
+      - name: Build vudo CLI (for the vudo-serve smoke pages)
+        working-directory: vudo
+        run: cargo build -p vudo_cli
+
       - name: Browser smoke test
+        env:
+          SMOKE_REQUIRE_VUDO: '1'
         run: node demos/smoke.mjs --out smoke-screenshots
 
       - name: Upload screenshots and catalog
