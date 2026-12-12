@@ -83,3 +83,9 @@ select { font-family: var(--serif); font-size: 14px; background: var(--bg-soft);
 .provenance dd { overflow-wrap: anywhere; }
 .provenance .ok { color: var(--ok); }
 .provenance .bad { color: var(--bad); }
+/* Cross-host hash agreement indicator (RFC 0003 I10). Never silent on mismatch. */
+.xhost { margin-left: .5em; font-weight: 600; }
+.xhost.match { color: var(--ok, #39d353); }
+.xhost.mismatch { color: var(--bad, #f85149); }
+.xhost.pending { color: var(--mute, #888); }
+
