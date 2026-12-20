@@ -154,6 +154,35 @@
         "total": 26,
         "node": "v22.22.0"
       }
+    },
+    {
+      "id": "nexus-polis",
+      "title": "Nexus Polis Commons",
+      "summary": "A city of 400 people written in DOL. You set the incentives and who pays for harm; after 1,000 days it reaches the same state hash as the original Rust study, drawn or not.",
+      "spirit": "nexus-polis",
+      "phase": "P5",
+      "rfc": [
+        "§3.5",
+        "§11.2",
+        "§14"
+      ],
+      "entry": "index.html",
+      "runner": "run.mjs",
+      "order": 60,
+      "tags": [
+        "simulation",
+        "economics",
+        "dol",
+        "determinism"
+      ],
+      "path": "nexus-polis/",
+      "last_run": {
+        "status": "pass",
+        "timestamp": "2026-12-20T02:27:25Z",
+        "passed": 39,
+        "total": 39,
+        "node": "v22.22.0"
+      }
     }
   ]
 }

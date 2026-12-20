@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nexus Polis Commons · VUDO primitive Spirits</title>
+  <link rel="icon" href="https://shine.univrs.io/static/hero-sun-v2.webp">
+  <link rel="stylesheet" href="../_shared/soul.css">
+  <style>
+    .page { max-width: 1320px; }
+    .stage-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; }
+    /* The city keeps the ivory ground and the inks of npc.univrs.io in both themes: the fading is measured against them. */
+    .stage { position: relative; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: #F8F7F2; padding: 12px; color: #0B1F44; }
+    .stage canvas { display: block; width: 100%; max-width: min(100%, 72vh); margin-inline: auto; aspect-ratio: 1; outline: none; }
+    .stage canvas:focus-visible { box-shadow: 0 0 0 2px #C9B37E; }
+    .keys { display: flex; flex-wrap: wrap; gap: 4px 22px; justify-content: center; margin: 8px 0 0; font-size: 16px; color: #5F6673; }
+    .key { display: inline-block; width: 20px; height: 3px; margin-right: 8px; vertical-align: middle; background: #B07A12; }
+    .key.bad { background: #A12C2C; }
+    .key.faint { width: 10px; height: 10px; border-radius: 50%; background: #C6CAD3; }
+    .row select { font-family: var(--serif); font-size: 15px; background: var(--bg-soft); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 5px 6px; }
+    .veil { position: absolute; inset: 0; display: none; z-index: 1; align-items: center; justify-content: center; text-align: center; padding: 1rem; background: rgba(248, 247, 242, .85); color: #0B1F44; font-size: 18px; pointer-events: none; }
+    .stage.frozen .veil { display: flex; }
+    .hud { display: flex; flex-direction: column; gap: 12px; }
+    .set { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-items: center; font-size: 15px; }
+    .set select { font-family: var(--serif); font-size: 15px; background: var(--bg-soft); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 5px 6px; width: 100%; min-width: 0; }
+    .big { font-family: var(--display); font-size: 28px; color: var(--gold); line-height: 1; }
+    .hash { font-family: var(--mono); font-size: 12px; color: var(--gold-bright); word-break: break-all; }
+    .yes { color: var(--ok); } .no { color: var(--bad); }
+    .help { font-size: 15px; color: var(--text-dim); margin-top: 8px; }
+    @media (max-width: 1000px) { .stage-grid { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <canvas id="mycelium-canvas" aria-hidden="true"></canvas>
+  <div class="grain-overlay" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main class="page">
+    <header class="topbar">
+      <img src="https://shine.univrs.io/static/hero-sun-v2.webp" alt="SunLion">
+      <div class="crumbs"><a href="../">VUDO demos</a> / Nexus Polis Commons</div>
+      <div class="spacer"></div>
+      <button class="btn theme-toggle" type="button">Light</button>
+    </header>
+
+    <h1>Nexus Polis Commons</h1>
+    <p class="lede">A city of 400 people, written entirely in DOL. Each dot is a person, and it fades as their life gets worse.
+      Gold lines are people using work that helps. Red lines are work that takes. Set the rules and watch 1,000 days.</p>
+
+    <div class="stage-grid">
+      <section>
+        <div class="stage" id="stage">
+          <canvas id="view" tabindex="0" aria-label="The city. Keys 1 to 6 change the rules, 7 brings new people."></canvas>
+          <p class="keys"><span><i class="key"></i>used work that helps</span><span><i class="key bad"></i>used work that takes</span><span><i class="key faint"></i>life getting worse</span></p>
+          <div class="veil" id="veil">Not drawn. The city lives on.</div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" id="again">Start again</button>
+          <button class="btn" id="people">New people</button>
+          <button class="btn" id="pause">Pause</button>
+          <button class="btn" id="skip">Skip to day 1,000</button>
+          <button class="btn" id="dark" aria-pressed="false">Stop drawing</button>
+          <button class="btn" id="check">Live it again without a screen</button>
+          <label>Speed <select id="speed"><option value="20">Slow</option><option value="55" selected>Normal</option><option value="250">Fast</option></select></label>
+        </div>
+        <p class="help">This is a model. It tests what happens when harm has a price. It doesn’t show what real people would do.
+          The full version, with what the study found and what it can’t tell you, is at <a href="https://npc.univrs.io/">npc.univrs.io</a>.</p>
+      </section>
+
+      <aside class="hud">
+        <section class="panel">
+          <h2>Rules</h2>
+          <div class="set" id="set"></div>
+        </section>
+        <section class="panel">
+          <h2>The city <span class="badge ok" id="held">living</span></h2>
+          <div class="row"><span class="big" id="day">0</span> <span class="muted">of 1,000 days, people no. <span id="seed">1</span></span></div>
+          <table class="data"><thead><tr><th>Days 501 to 1,000</th><th>Goal</th><th>Result</th></tr></thead><tbody id="score"></tbody></table>
+        </section>
+        <section class="panel">
+          <h2>Same as the study? <span class="badge idle" id="study-badge">at day 1,000</span></h2>
+          <dl class="kv">
+            <dt>state hash</dt><dd class="hash" id="hash"></dd>
+            <dt>Rust study</dt><dd class="hash" id="study"></dd>
+            <dt>no screen</dt><dd class="hash" id="blind">not run</dd>
+          </dl>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="foot">
+      Headless oracle: <code>node demos/nexus-polis/run.mjs</code>. The published hashes cover all 288 sets of rules for people no. 1.
+    </footer>
+  </main>
+
+  <script type="module" src="./page.js"></script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+{
+  "runner": "demos/nexus-polis/run.mjs",
+  "ok": true,
+  "node": "v22.22.0",
+  "passed": 39,
+  "total": 39,
+  "people": 400,
+  "wasm": {
+    "sha256": "1c654bd7cec1ceecfecc287f5cba9d87009a9e4df79551315e524700d38ca6a4",
+    "bytes": 25729
+  },
+  "golden": {
+    "tick": 1000,
+    "expected": "19528dd9ba8b34c04da6b34f0dbd17271ef42ebc35287595d571d8b73f07f3d2",
+    "actual": "19528dd9ba8b34c04da6b34f0dbd17271ef42ebc35287595d571d8b73f07f3d2"
+  },
+  "checks": [
+    {
+      "name": "drift vendor/city.wasm",
+      "ok": true,
+      "detail": "sha256 1c654bd7cec1ceecfecc287f5cba9d87009a9e4df79551315e524700d38ca6a4"
+    },
+    {
+      "name": "288 rule sets published",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "city 100000",
+      "ok": true,
+      "detail": "889dda74a2409353"
+    },
+    {
+      "name": "city 100101",
+      "ok": true,
+      "detail": "c296eb5de22e36d7"
+    },
+    {
+      "name": "city 101002",
+      "ok": true,
+      "detail": "0ed999977383881a"
+    },
+    {
+      "name": "city 101110",
+      "ok": true,
+      "detail": "ae7d65b45bd53340"
+    },
+    {
+      "name": "city 110011",
+      "ok": true,
+      "detail": "fcbfe5735a6eeb8b"
+    },
+    {
+      "name": "city 110112",
+      "ok": true,
+      "detail": "1eff0ed092fdc811"
+    },
+    {
+      "name": "city 111020",
+      "ok": true,
+      "detail": "ec7738312f727e07"
+    },
+    {
+      "name": "city 111121",
+      "ok": true,
+      "detail": "3361f1d703f0e2ae"
+    },
+    {
+      "name": "city 120022",
+      "ok": true,
+      "detail": "dedbe6abb6d714ca"
+    },
+    {
+      "name": "city 120130",
+      "ok": true,
+      "detail": "bd31c38469befa83"
+    },
+    {
+      "name": "city 121031",
+      "ok": true,
+      "detail": "14eff7eca455b2fe"
+    },
+    {
+      "name": "city 121132",
+      "ok": true,
+      "detail": "3dbe9edfd5b16367"
+    },
+    {
+      "name": "city 000100",
+      "ok": true,
+      "detail": "17894234c4c45ead"
+    },
+    {
+      "name": "city 001001",
+      "ok": true,
+      "detail": "ac4f9c8a51b79b63"
+    },
+    {
+      "name": "city 001102",
+      "ok": true,
+      "detail": "973e2d3669bb4653"
+    },
+    {
+      "name": "city 010010",
+      "ok": true,
+      "detail": "04d094eeeae7228c"
+    },
+    {
+      "name": "city 010111",
+      "ok": true,
+      "detail": "3fe8f9cabdac19a0"
+    },
+    {
+      "name": "city 011012",
+      "ok": true,
+      "detail": "3a5e1cfe50544075"
+    },
+    {
+      "name": "city 011120",
+      "ok": true,
+      "detail": "4b42f90a0771e67c"
+    },
+    {
+      "name": "city 020021",
+      "ok": true,
+      "detail": "4aee7be1843e2dd5"
+    },
+    {
+      "name": "city 020122",
+      "ok": true,
+      "detail": "c5188caff73c7524"
+    },
+    {
+      "name": "city 021030",
+      "ok": true,
+      "detail": "fb3b7cde8b035e30"
+    },
+    {
+      "name": "city 021131",
+      "ok": true,
+      "detail": "74f26e9334c9a762"
+    },
+    {
+      "name": "drawn city reaches the published hash",
+      "ok": true,
+      "detail": "1001 frames, 1001 packets accepted"
+    },
+    {
+      "name": "every frame was drawn",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawing denied: same hash",
+      "ok": true,
+      "detail": "0 packets"
+    },
+    {
+      "name": "keys 2 and 6 change the rules",
+      "ok": true,
+      "detail": "121131"
+    },
+    {
+      "name": "city started by keys reaches the published hash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the city stands still after day 1,000",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "refuses harm 4",
+      "ok": true,
+      "detail": "rules and state unchanged"
+    },
+    {
+      "name": "refuses bill 3",
+      "ok": true,
+      "detail": "rules and state unchanged"
+    },
+    {
+      "name": "refuses memory -1",
+      "ok": true,
+      "detail": "rules and state unchanged"
+    },
+    {
+      "name": "key 7 brings new people",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "gold line for help, red line for harm",
+      "ok": true,
+      "detail": "#B07A12 #A12C2C; a line 700 ms old is gone"
+    },
+    {
+      "name": "a worse life is smaller and fainter",
+      "ok": true,
+      "detail": "0.18 < 0.59 < 1.00"
+    },
+    {
+      "name": "other people, other hash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "paying the people hurt is another city",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "timestamp": "2026-12-20T02:27:25Z"
+}
