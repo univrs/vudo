@@ -295,7 +295,9 @@ if (!only.length || only.includes('godseye-worlds')) {
   /** @type {string[]} */
   const problems = [];
   const t0 = Date.now();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  // A small window: CI draws every frame in software, and at 1280x900 the
+  // orrery alone could pass its 300 s limit. Hashes don't depend on the size.
+  const ctx = await browser.newContext({ viewport: { width: 640, height: 480 }, colorScheme: 'dark' });
   await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
     const s = document.createElement('style');
     s.textContent = '.grain-overlay{display:none!important}';
