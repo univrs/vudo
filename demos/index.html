@@ -80,6 +80,13 @@
         proves: 'RFC 0004 D1c · RFC 0003 §3.5 · §8 · §11.2 · §14',
         summary: (j) => `${j.passed}/${j.total} checks · golden ${j.golden && j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden ? j.golden.tick : '-'}`,
       },
+      {
+        dir: 'nexus-polis',
+        name: 'Nexus Polis Commons',
+        purpose: 'A city of 400 people written entirely in DOL: set the incentives and who pays for harm. After 1,000 days it reaches the same state hash as the original Rust study, drawn or not.',
+        proves: 'RFC 0003 §3.5 · §11.2 · §14',
+        summary: (j) => `${j.passed}/${j.total} checks · golden ${j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden.tick}`,
+      },
     ];
 
     const cards = document.getElementById('cards');
