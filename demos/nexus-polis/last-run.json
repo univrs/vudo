@@ -2,8 +2,8 @@
   "runner": "demos/nexus-polis/run.mjs",
   "ok": true,
   "node": "v22.22.0",
-  "passed": 37,
-  "total": 37,
+  "passed": 39,
+  "total": 39,
   "people": 400,
   "wasm": {
     "sha256": "1c654bd7cec1ceecfecc287f5cba9d87009a9e4df79551315e524700d38ca6a4",
@@ -191,6 +191,16 @@
       "detail": ""
     },
     {
+      "name": "gold line for help, red line for harm",
+      "ok": true,
+      "detail": "#B07A12 #A12C2C; a line 700 ms old is gone"
+    },
+    {
+      "name": "a worse life is smaller and fainter",
+      "ok": true,
+      "detail": "0.18 < 0.59 < 1.00"
+    },
+    {
       "name": "other people, other hash",
       "ok": true,
       "detail": ""
@@ -201,5 +211,5 @@
       "detail": ""
     }
   ],
-  "timestamp": "2026-12-20T02:08:45Z"
+  "timestamp": "2026-12-20T02:27:25Z"
 }

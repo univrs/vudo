@@ -173,15 +173,14 @@
         "simulation",
         "economics",
         "dol",
-        "webgpu",
-        "webgl2"
+        "determinism"
       ],
       "path": "nexus-polis/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-20T02:08:45Z",
-        "passed": 37,
-        "total": 37,
+        "timestamp": "2026-12-20T02:27:25Z",
+        "passed": 39,
+        "total": 39,
         "node": "v22.22.0"
       }
     }

@@ -16,7 +16,6 @@
     "simulation",
     "economics",
     "dol",
-    "webgpu",
-    "webgl2"
+    "determinism"
   ]
 }

@@ -12,6 +12,7 @@ import { WorldHost, CapabilityPolicy, ManualClock, defaultConfig } from '../_sha
 import { HID, KIND } from '../_shared/browser-io.js';
 import { sha256, hex } from '../_shared/sha256.js';
 import { DAYS, PEOPLE, configure, liveWithoutScreen, rulesOf, scoreOf, seedOf } from './city.js';
+import { drawCity } from './draw.js';
 
 const at = (/** @type {string} */ f) => new URL(f, import.meta.url);
 const bytes = new Uint8Array(readFileSync(at('vendor/city.wasm')));
@@ -87,6 +88,19 @@ check('drawing denied: same hash', dark.hash === want && dark.drawn === 0, `${da
   run.frame();
   check('key 7 brings new people', seedOf(run) === 1 && run.worldTick() <= 4);
   run.dispose();
+}
+// What the picture means: gold lines help, red lines take, dots fade and shrink as lives get worse
+{
+  /** @type {any} */ (globalThis).devicePixelRatio = 1;
+  /** @type {{color:string, alpha:number}[]} */ const lines = [];
+  /** @type {{r:number, alpha:number}[]} */ const dots = [];
+  let r = 0;
+  const g = { globalAlpha: 1, strokeStyle: '', fillStyle: '', setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    arc: (/** @type {number[]} */ ...a) => { r = a[2]; }, stroke() { lines.push({ color: g.strokeStyle, alpha: g.globalAlpha }); }, fill() { dots.push({ r, alpha: g.globalAlpha }); } };
+  const canvas = { clientWidth: 600, clientHeight: 600, width: 600, height: 600, getContext: () => g };
+  const kept = drawCity(canvas, [0, 50, 100], [[0, 1, 0, 1000], [1, 2, 1, 1000], [2, 0, 1, 300]], { now: 1000, playing: true });
+  check('gold line for help, red line for harm', lines.map((l) => l.color).join() === '#B07A12,#A12C2C' && kept.length === 2, `${lines.map((l) => l.color).join(' ')}; a line 700 ms old is gone`);
+  check('a worse life is smaller and fainter', dots[0].alpha < dots[1].alpha && dots[1].alpha < dots[2].alpha && dots[0].r < dots[1].r && dots[1].r < dots[2].r, dots.map((d) => d.alpha.toFixed(2)).join(' < '));
 }
 check('other people, other hash', (await liveWithoutScreen(bytes, digits(K), 1)).hash !== want);
 check('paying the people hurt is another city', golden.runs['121132'][0] !== want && (await liveWithoutScreen(bytes, digits('121132'), 0)).hash === golden.runs['121132'][0]);
