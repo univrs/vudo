@@ -5,7 +5,7 @@
   "guests": {
     "orrery": {
       "path": "vendor/orrery.wasm",
-      "sha256": "53461b8ef0f05393a0e390a033c5d6073bb52734a946365acfa8cc4e5865c0a8",
+      "sha256": "12ab8e3f9ca8df94d233b0dc604dc061484501bbf33c59e08a9793b64237e533",
       "stand_in": false,
       "frames": 700,
       "ticks": 739,
@@ -49,7 +49,7 @@
     },
     "cube": {
       "path": "vendor/cube.wasm",
-      "sha256": "7959ff19b1b1d8c0ecbf76af08d7c25fc765027514c08f59e8327047e99b03f2",
+      "sha256": "6c5a210ac9d04ea70436f3e8adffc611072540c13ba8439827f2dfacd0771a7f",
       "frames": 600,
       "ticks": 634,
       "live_hash": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
@@ -111,14 +111,14 @@
     "actual": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
     "tick": 739
   },
-  "passed": 161,
-  "total": 161,
+  "passed": 160,
+  "total": 160,
   "ok": true,
   "checks": [
     {
       "name": "drift vendor/orrery.wasm",
       "ok": true,
-      "detail": "sha256 53461b8ef0f05393a0e390a033c5d6073bb52734a946365acfa8cc4e5865c0a8"
+      "detail": "sha256 12ab8e3f9ca8df94d233b0dc604dc061484501bbf33c59e08a9793b64237e533"
     },
     {
       "name": "drift univrs-dol:worlds/spirits/orrery/orrery.wasm",
@@ -148,7 +148,7 @@
     {
       "name": "drift vendor/cube.wasm",
       "ok": true,
-      "detail": "sha256 7959ff19b1b1d8c0ecbf76af08d7c25fc765027514c08f59e8327047e99b03f2"
+      "detail": "sha256 6c5a210ac9d04ea70436f3e8adffc611072540c13ba8439827f2dfacd0771a7f"
     },
     {
       "name": "drift univrs-dol:worlds/spirits/cube/cube.wasm",
@@ -198,17 +198,17 @@
     {
       "name": "drift build-info.json",
       "ok": true,
-      "detail": "dol 0.8.5 @ 3694aef, build orrery-3694aefbbe57-53461b8ef0f0"
+      "detail": "dol 0.8.5 @ 20eccd1, build orrery-20eccd16f968-12ab8e3f9ca8"
     },
     {
       "name": "drift build-info-cube.json",
       "ok": true,
-      "detail": "dol 0.8.5 @ 3694aef, build cube-3694aefbbe57-7959ff19b1b1"
+      "detail": "dol 0.8.5 @ 20eccd1, build cube-20eccd16f968-6c5a210ac9d0"
     },
     {
       "name": "drift build-info-hello-dol.json",
       "ok": true,
-      "detail": "dol 0.8.5 @ 3694aef, build hello-dol-3694aefbbe57-838e28c388ec"
+      "detail": "dol 0.8.5 @ 20eccd1, build hello-dol-20eccd16f968-838e28c388ec"
     },
     {
       "name": "build-info: one file per world, every world vendored",
@@ -223,7 +223,7 @@
     {
       "name": "hello-dol: DOL only (no Rust in the Spirit, no rust link)",
       "ok": true,
-      "detail": "README.md, build.sh, hello.dol, hello.wasm @ 3694aef"
+      "detail": "README.md, build.sh, hello.dol, hello.wasm @ 20eccd1"
     },
     {
       "name": "links: build-info.json sources resolve in univrs-dol",
@@ -248,7 +248,7 @@
     {
       "name": "negative: links to a missing file or heading are caught",
       "ok": true,
-      "detail": "worlds/spirits/orrery/no-such.dol not found at 3694aefbbe579b4269372e9db934b705c8a21dd9 nor in the working tree; #no-such-heading is not a heading of worlds/RFC/0004-spirit-developer-path.md at origin/main"
+      "detail": "worlds/spirits/orrery/no-such.dol not found at 20eccd16f968ba5ef422c3330a7e5561ab56d7b7 nor in the working tree; #no-such-heading is not a heading of worlds/RFC/0004-spirit-developer-path.md at origin/main"
     },
     {
       "name": "dev guest .wasm rebuilt from src/ is identical",
@@ -428,12 +428,12 @@
     {
       "name": "[orrery] host-results replay headless == live hash",
       "ok": true,
-      "detail": "739 ticks, 144 events, 3123.6 ms"
+      "detail": "739 ticks, 144 events, 2633.2 ms"
     },
     {
       "name": "[orrery] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2453.3 ms"
+      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2139.8 ms"
     },
     {
       "name": "[orrery] snapshot + restore in place + continue == uninterrupted",
@@ -458,7 +458,7 @@
     {
       "name": "[orrery] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 299 ticks replayed in 924.9 ms"
+      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 243 ticks replayed in 748.4 ms"
     },
     {
       "name": "[orrery] time travel: scrubbing forward continues the replay",
@@ -493,7 +493,7 @@
     {
       "name": "[orrery] build-info.json: wasm sha256 == the loaded guest",
       "ok": true,
-      "detail": "dol 0.8.5 @ 3694aef, build orrery-3694aefbbe57-53461b8ef0f0"
+      "detail": "dol 0.8.5 @ 20eccd1, build orrery-20eccd16f968-12ab8e3f9ca8"
     },
     {
       "name": "[orrery] negative: build-info check rejects a modified wasm",
@@ -503,7 +503,7 @@
     {
       "name": "[orrery] oracle.json: committed for this wasm and WorldId",
       "ok": true,
-      "detail": "wasm 53461b8ef0f0…, world 4811acfcfe7d…"
+      "detail": "wasm 12ab8e3f9ca8…, world 4811acfcfe7d…"
     },
     {
       "name": "[orrery] oracle.json: scripted session == headless VCIL replay",
@@ -588,7 +588,7 @@
     {
       "name": "[dev] renderer: 1010 items -> one instanced draw per (mesh, material)",
       "ok": true,
-      "detail": "9 batches + 1 sky draw, CPU batching 0.37 ms/frame"
+      "detail": "9 batches + 1 sky draw, CPU batching 0.36 ms/frame"
     },
     {
       "name": "[dev] renderer: point light inside a body -> self-lit; one highlight",
@@ -648,12 +648,12 @@
     {
       "name": "[dev] host-results replay headless == live hash",
       "ok": true,
-      "detail": "622 ticks, 94 events, 240.6 ms"
+      "detail": "622 ticks, 94 events, 211.1 ms"
     },
     {
       "name": "[dev] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 3.8 ms"
+      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 2.7 ms"
     },
     {
       "name": "[dev] snapshot + restore in place + continue == uninterrupted",
@@ -728,7 +728,7 @@
     {
       "name": "[cube] build-info-cube.json: wasm sha256 == the loaded world",
       "ok": true,
-      "detail": "dol 0.8.5 @ 3694aef, rust, build cube-3694aefbbe57-7959ff19b1b1"
+      "detail": "dol 0.8.5 @ 20eccd1, rust, build cube-20eccd16f968-6c5a210ac9d0"
     },
     {
       "name": "[cube] oracle-cube.json: committed fixture == fresh headless run",
@@ -798,7 +798,7 @@
     {
       "name": "[hello-dol] build-info-hello-dol.json: wasm sha256 == the loaded world",
       "ok": true,
-      "detail": "dol 0.8.5 @ 3694aef, dol, build hello-dol-3694aefbbe57-838e28c388ec"
+      "detail": "dol 0.8.5 @ 20eccd1, dol, build hello-dol-20eccd16f968-838e28c388ec"
     },
     {
       "name": "[hello-dol] oracle-hello-dol.json: committed fixture == fresh headless run",
@@ -856,9 +856,9 @@
       "detail": "scripted @ 634: node b4bffdcbd52d42c1…, oracle b4bffdcbd52d42c1…, golden b4bffdcbd52d42c1…"
     },
     {
-      "name": "[nexus cube@0.1.1] wasm: same bytes as vendored -> badge \"matches nexus\"",
+      "name": "[nexus cube@0.1.1] wasm: other build -> badge never claims a match",
       "ok": true,
-      "detail": "node 7959ff19b1b1…, vendored 7959ff19b1b1… -> match"
+      "detail": "node 7959ff19b1b1…, vendored 6c5a210ac9d0… -> other-wasm (same state hash at tick 634, but the node ran wasm 7959ff19b1b1… and this page runs 6c5a210ac9d0…)"
     },
     {
       "name": "[nexus cube@0.1.1] negative: wrong hash, other session, other tick",
@@ -888,7 +888,7 @@
     {
       "name": "[nexus cube@0.1.0] wasm: other build -> badge never claims a match",
       "ok": true,
-      "detail": "node 9d7016e1d6e5…, vendored 7959ff19b1b1… -> other-wasm (same state hash at tick 634, but the node ran wasm 9d7016e1d6e5… and this page runs 7959ff19b1b1…)"
+      "detail": "node 9d7016e1d6e5…, vendored 6c5a210ac9d0… -> other-wasm (same state hash at tick 634, but the node ran wasm 9d7016e1d6e5… and this page runs 6c5a210ac9d0…)"
     },
     {
       "name": "[nexus cube@0.1.0] negative: wrong hash, other session, other tick",
@@ -911,15 +911,10 @@
       "detail": "mismatch, none, none"
     },
     {
-      "name": "[nexus cube] vendored build 7959ff19b1b1… -> badge \"matches nexus\" (scripted @ 634)",
-      "ok": true,
-      "detail": "cube@0.1.1, prod-2026-12-05-n5a, instance f5db3f94-b669-4c11-9b0f-99173ca156d1; fuel node 25,201,863 / local 25,201,638"
-    },
-    {
       "name": "nexus: orrery badge gives the fuel-cap reason",
       "ok": true,
       "detail": "not run on a node: one orrery frame peaks near 2.4e8 fuel, over the 50,000,000 per-run fuel cap"
     }
   ],
-  "timestamp": "2026-12-21T03:08:24Z"
+  "timestamp": "2026-12-21T07:55:27Z"
 }
