@@ -176,7 +176,7 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Err(e) => {
-            eprintln!("{} {}", "Error:".red().bold(), e);
+            eprintln!("{} {:#}", "Error:".red().bold(), e);
             std::process::exit(1);
         }
     }

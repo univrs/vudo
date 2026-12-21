@@ -322,3 +322,27 @@ fn dol_world_memory_pages_sets_the_module_memory() {
         .expect("an exported memory");
     assert_eq!(pages, 12);
 }
+
+/// A DOL mistake in a dol-world project: `vudo build` fails and prints the
+/// compiler's reason and line, not only "DOL compilation failed".
+#[test]
+fn dol_world_build_error_names_the_reason_and_line() {
+    let tmp = TempDir::new().unwrap();
+    let p = dol_world_project(tmp.path());
+    let main = p.join("src/main.dol");
+    let mut src = fs::read_to_string(&main).unwrap();
+    // The parser stops at the `}` where the missing operand should be.
+    let line = src.lines().count() + 4;
+    src.push_str("\nfun broken() -> i64 {\n    return 1 +\n}\n");
+    fs::write(&main, src).unwrap();
+
+    let out = vudo(&["build"], &p, tmp.path());
+    assert!(!out.status.success(), "a broken main.dol must not build");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("DOL compilation failed"), "{err}");
+    assert!(err.contains("parse error"), "no reason: {err}");
+    assert!(
+        err.contains(&format!("line {line}")),
+        "no line {line}: {err}"
+    );
+}
