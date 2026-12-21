@@ -588,6 +588,109 @@ fn fetch_rejects_tampered_packages_and_writes_nothing() {
     assert!(!tmp.path().join("x").exists(), "nothing is written");
 }
 
+// ── info ──────────────────────────────────────────────────────────────────
+
+/// Text the old `vudo info` printed for every remote name, true or not.
+const MADE_UP: [&str; 5] = [
+    "1,234",
+    "4.5/5",
+    "@example",
+    "fantastic Spirit",
+    "@std/math",
+];
+
+fn files_in(dir: &Path) -> usize {
+    fs::read_dir(dir).unwrap().count()
+}
+
+#[test]
+fn info_of_a_remote_spirit_shows_its_verified_manifest_and_nothing_made_up() {
+    let (bytes, name) = world_package();
+    let hash = sha(&bytes);
+    let node = serving(name.clone(), hash.clone(), bytes);
+    let tmp = TempDir::new().unwrap();
+
+    for target in [name.as_str(), hash.as_str()] {
+        let out = ok(
+            &vudo(
+                &["info", target, "--node", &node.url],
+                tmp.path(),
+                tmp.path(),
+                &[],
+            ),
+            "vudo info (remote)",
+        );
+        assert!(out.contains(&name), "{out}");
+        assert!(out.contains(&hash), "{out}");
+        assert!(out.contains("vudo_world_v1"), "{out}");
+        assert!(out.contains("60 Hz"), "{out}");
+        assert!(out.contains("Signatures verified"), "{out}");
+        for fake in MADE_UP {
+            assert!(!out.contains(fake), "made-up {fake:?} in:\n{out}");
+        }
+    }
+    assert_eq!(files_in(tmp.path()), 0, "info writes no package");
+}
+
+#[test]
+fn info_of_an_unknown_or_tampered_remote_spirit_fails_and_invents_nothing() {
+    let (bytes, name) = world_package();
+    let tmp = TempDir::new().unwrap();
+
+    // The node has never heard of the name.
+    let node = serving("someone/else@1.0.0".into(), sha(&bytes), bytes.clone());
+    let out = failed(
+        &vudo(
+            &["info", &name, "--node", &node.url],
+            tmp.path(),
+            tmp.path(),
+            &[],
+        ),
+        "vudo info (unknown name)",
+    );
+    for fake in MADE_UP {
+        assert!(!out.contains(fake), "made-up {fake:?} in:\n{out}");
+    }
+
+    // Manifest edited after signing.
+    let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    v["manifest"]["world"]["fixed_hz"] = 30.into();
+    let tampered = serde_json::to_vec_pretty(&v).unwrap();
+    let node = serving(name.clone(), sha(&tampered), tampered.clone());
+    let out = failed(
+        &vudo(
+            &["info", &sha(&tampered), "--node", &node.url],
+            tmp.path(),
+            tmp.path(),
+            &[],
+        ),
+        "vudo info (tampered)",
+    );
+    assert!(out.contains("tampered package"), "{out}");
+    assert!(!out.contains("30 Hz"), "{out}");
+}
+
+#[test]
+fn info_of_a_name_that_is_neither_a_file_nor_a_spirit_address_says_so() {
+    let tmp = TempDir::new().unwrap();
+    let node = MockNode::start(|_| json(500, serde_json::json!({"error": "must not be called"})));
+    let out = failed(
+        &vudo(
+            &["info", "my-spirit", "--node", &node.url],
+            tmp.path(),
+            tmp.path(),
+            &[],
+        ),
+        "vudo info (bad name)",
+    );
+    assert!(out.contains("my-spirit"), "{out}");
+    assert!(out.contains("no such file"), "{out}");
+    for fake in MADE_UP {
+        assert!(!out.contains(fake), "made-up {fake:?} in:\n{out}");
+    }
+    assert!(node.requests().is_empty(), "nothing is asked of the node");
+}
+
 // ── summon ────────────────────────────────────────────────────────────────
 
 #[test]
