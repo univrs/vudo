@@ -22,11 +22,11 @@ use vudo_vm::world::{limits, records, CapState, Decision, Family, WorldConfig, M
 use wasmtime::{Linker, Module, Store};
 use world_common::*;
 
-/// SHA-256 of univrs-dol `worlds/abi/vudo-world-v1.toml` at commit
-/// `07d24eb` (univrs/dol#78: world.core.v1 notes gain the optional
-/// `world_id_ptr` export; notes only; recorded in `abi/README.md`).
+/// SHA-256 of univrs-dol `worlds/abi/vudo-world-v1.toml` after univrs/dol#103
+/// (the header says `vudo_world_v1` was first released in dol 0.8.4; notes
+/// only; recorded in `abi/README.md`).
 const DOL_ABI_TOML_SHA256: &str =
-    "f6652feac3d57696ece4ace29eda3a2317ceb4ab7891cf2f8a6a63d6e2ece406";
+    "b45f6e2059ceab2ab9733b3028c763642e07181c1501cb72763b3c54c7c53b21";
 /// SHA-256 of univrs-dol `worlds/conformance/abi/fixtures.json` (unchanged
 /// since `4309d71`, `feat/world-abi-v1-revisions`).
 const DOL_FIXTURES_SHA256: &str =
@@ -44,6 +44,24 @@ fn scratch_store(engine: &wasmtime::Engine) -> Store<vudo_vm::HostState> {
         engine,
         host_state(policy(Decision::Granted), WorldConfig::default()),
     )
+}
+
+/// The demos vendor the same file, and the demos CI job checks their copies
+/// against univrs-dol `main` (`DEMOS_STRICT_DRIFT`). Keeping this copy equal
+/// to theirs extends that check to the VM.
+#[test]
+fn vm_abi_file_matches_the_demo_copies() {
+    for demo in ["cube", "abi-conformance"] {
+        let path = format!(
+            "{}/../../demos/{demo}/vendor/vudo-world-v1.toml",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let copy = std::fs::read_to_string(&path).expect(&path);
+        assert!(
+            copy == ABI_TOML,
+            "abi/vudo-world-v1.toml differs from {path}; resync both from univrs-dol (abi/README.md)"
+        );
+    }
 }
 
 #[test]

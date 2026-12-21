@@ -4,7 +4,7 @@ These two files are byte-for-byte copies from univrs-dol. Do not edit them here.
 
 | file | univrs-dol source | SHA-256 |
 |------|-------------------|---------|
-| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `f6652feac3d57696ece4ace29eda3a2317ceb4ab7891cf2f8a6a63d6e2ece406` |
+| `vudo-world-v1.toml` | `worlds/abi/vudo-world-v1.toml` | `b45f6e2059ceab2ab9733b3028c763642e07181c1501cb72763b3c54c7c53b21` |
 | `fixtures.json` | `worlds/conformance/abi/fixtures.json` | `6c92ca6c40fb4db5765497f55d5a4b2b47a5ebda4de93e820e157605f4ac5fb8` |
 
 They were copied from univrs-dol branch `feat/world-abi-v1-revisions` at commit `8f01c7ecc54150ac480c7de007e0c9bd5ae11059`, the ABI review revision: handle layout `index:u16 | generation:u10 | family:u6` with host-wide owner-tracked slot tables, `-11 SIGNATURE_INVALID`, `host_frame_reset` excluded for good, and 83 fixtures. The TOML was then resynced from branch `feat/p4-presentation` at commit `8545342ff5a47ed4691e5735915b44d70b70e99f`. That commit changes notes only: the P4 conventions for InputEvent (HID key codes, absolute pointer pixels, DOM button numbering) and RenderPacket (clip z in [0, 1], right-handed column vectors, translations relative to `camera_sector`, colour byte 0 = R). No layout or signature changed. `fixtures.json` is unchanged.
@@ -13,6 +13,8 @@ The TOML was resynced again from branch `feat/p5-spatial` at commit `8b717df` (R
 
 The TOML was resynced again from univrs-dol commit `07d24eb` (univrs/dol#78). Notes only: world.core.v1 declares the OPTIONAL guest export `world_id_ptr() -> i32` (the 32-byte WorldId of RFC 0003 §9.2, 0 before `init`; hosts must not require it). No import, layout, signature, status or constant changed.
 
+The TOML was resynced again after univrs/dol#103. Notes only: the header says the `vudo_world_v1` imports were first released in dol 0.8.4 (it said the released 0.8.3 crate rejects them). No import, layout, signature, status or constant changed.
+
 ## What uses them
 
 - `tests/world_abi_signatures.rs`:
@@ -20,6 +22,7 @@ The TOML was resynced again from univrs-dol commit `07d24eb` (univrs/dol#78). No
   - fails if any registered `vudo_world_v1` import differs from it, is missing from it, or is not declared in it;
   - checks that the 16 legacy `vudo` imports still match `[legacy]`;
   - checks every constant in `src/world/` against the TOML: status codes, record layouts, handle layout, capability states, async codes and ABI maxima.
+- `vm_abi_file_matches_the_demo_copies` fails if the TOML here differs from `demos/cube/vendor` or `demos/abi-conformance/vendor`. The demos CI job checks those copies against univrs-dol `main`, so this copy is checked too.
 - `tests/world_abi_conformance.rs` runs `fixtures.json` unmodified against the VM host, then the native-only checks (§21.4 items 3–10).
 - `vendored_abi_files_match_recorded_dol_sha256` fails if either file here differs from the SHA-256 above. If `VUDO_DOL_REPO` is set to a univrs-dol checkout, it also fails when the upstream files no longer have those hashes:
 

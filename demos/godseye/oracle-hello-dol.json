@@ -1,7 +1,7 @@
 {
   "note": "Headless oracle for the God's Eye page (oracle.js), world hello-dol. Written by `node demos/godseye/run.mjs --write-oracle`; every plain run recomputes it and fails on any difference.",
   "guest": "hello-dol",
-  "wasm_sha256": "673c8b56a43945d3b973181755cbbcd94d41d0a4c5e8e677bf729920b10607a7",
+  "wasm_sha256": "838e28c388ec1614107a59bcd3a32eaee7c597401b2fc32f3f7f7ca8e3cbff27",
   "world_id": null,
   "sessions": {
     "scripted": {
