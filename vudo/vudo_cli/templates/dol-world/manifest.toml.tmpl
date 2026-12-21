@@ -1,0 +1,24 @@
+# Spirit manifest (spirit_runtime::Manifest, RFC 0004 C1). `vudo sign`
+# signs it; abi, [world] and [presentation] are covered by the signature.
+name = "{{name}}"
+version = { major = 0, minor = 1, patch = 0 }
+# Ed25519 public key of your default signing key (~/.config/vudo/keys/default.key).
+author = "{{author}}"
+description = "A vudo_world_v1 world Spirit written in DOL, created from the dol-world template"
+abi = "vudo_world_v1"
+# The vudo_world_v1 families src/main.dol imports (time, input, render).
+capabilities = ["world_time", "world_input", "world_render"]
+
+# Signed fuel budget for a whole run on a node (nodes cap every run at
+# 50_000_000). This world uses about 14.2M for init + 600 ticks, mostly
+# hashing its state with SHA-256 each tick. Not part of the state hash.
+[resources]
+fuel = 50_000_000
+
+[world]
+exports = ["init", "tick", "frame", "state_hash_ptr", "world_tick"]
+fixed_hz = 60
+
+[presentation]
+summary = "A gold triangle on a line, moved with A and D"
+tags = ["world", "starter", "dol"]

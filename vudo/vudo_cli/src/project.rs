@@ -8,6 +8,7 @@
 //!                                 # "dol":  src/main.dol (the legacy path)
 //! output = "my-world.wasm"        # default: "<manifest name>.wasm" (rust),
 //!                                 #          "<manifest name>.spirit" (dol)
+//! memory_pages = 16               # dol: module memory in 64 KiB pages
 //!
 //! [run]                           # defaults for `vudo run` (flags override)
 //! script = "tests/session.script.json"   # one of: ticks, frames, script, replay
@@ -81,6 +82,9 @@ pub struct BuildSection {
     pub track: Track,
     /// Output file, relative to the project.
     pub output: Option<PathBuf>,
+    /// DOL track: linear memory of the compiled module, in 64 KiB pages
+    /// (default: the DOL compiler's).
+    pub memory_pages: Option<u32>,
 }
 
 /// One way to drive a world session. Exactly one field is set.

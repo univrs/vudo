@@ -13,7 +13,7 @@ pub struct NewArgs {
     /// Name of the Spirit project
     pub name: String,
 
-    /// Template to use (web-service, cli-tool, library, world)
+    /// Template to use (web-service, cli-tool, library, world, dol-world)
     #[arg(short, long)]
     pub template: Option<String>,
 
@@ -43,7 +43,10 @@ pub async fn execute(args: NewArgs, config: &VudoConfig) -> Result<()> {
     let author = hex::encode(signing_key.verifying_key().as_bytes());
 
     if template == "world" {
-        return create_world_project(&args.name, &project_path, &author);
+        return create_world_project(&args.name, &project_path, &author, WORLD_TEMPLATE);
+    }
+    if template == "dol-world" {
+        return create_world_project(&args.name, &project_path, &author, DOL_WORLD_TEMPLATE);
     }
 
     // Create project directory
@@ -144,6 +147,32 @@ const WORLD_TEMPLATE: &[(&str, &str)] = &[
     ),
 ];
 
+/// The `dol-world` template (RFC 0004, Track B): univrs-dol's hello-dol
+/// world written entirely in DOL, built by the DOL compiler inside
+/// `vudo build` with no Rust toolchain. Files live in `templates/dol-world/`.
+const DOL_WORLD_TEMPLATE: &[(&str, &str)] = &[
+    (
+        "vudo.toml",
+        include_str!("../../templates/dol-world/vudo.toml.tmpl"),
+    ),
+    (
+        "manifest.toml",
+        include_str!("../../templates/dol-world/manifest.toml.tmpl"),
+    ),
+    (
+        "README.md",
+        include_str!("../../templates/dol-world/README.md.tmpl"),
+    ),
+    (
+        ".gitignore",
+        include_str!("../../templates/dol-world/gitignore"),
+    ),
+    (
+        "src/main.dol",
+        include_str!("../../templates/dol-world/src/main.dol"),
+    ),
+];
+
 /// A Cargo package name from a project name: lowercase ASCII
 /// alphanumerics, `-` for everything else, never starting with a digit.
 fn crate_name(name: &str) -> String {
@@ -163,7 +192,12 @@ fn crate_name(name: &str) -> String {
     c
 }
 
-fn create_world_project(name: &str, project_path: &std::path::Path, author: &str) -> Result<()> {
+fn create_world_project(
+    name: &str,
+    project_path: &std::path::Path,
+    author: &str,
+    files: &[(&str, &str)],
+) -> Result<()> {
     if project_path.exists() {
         anyhow::bail!("{:?} already exists", project_path);
     }
@@ -173,7 +207,7 @@ fn create_world_project(name: &str, project_path: &std::path::Path, author: &str
             .replace("{{author}}", author)
             .replace("{{dol_rev}}", WORLD_TEMPLATE_DOL_REV)
     };
-    for (rel, text) in WORLD_TEMPLATE {
+    for (rel, text) in files {
         let path = project_path.join(rel);
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).with_context(|| format!("Failed to create {:?}", dir))?;
@@ -188,7 +222,11 @@ fn create_world_project(name: &str, project_path: &std::path::Path, author: &str
     println!();
     println!("Next steps:");
     println!("  cd {}", name);
-    println!("  vudo build      # cargo → wasm32 → {}.wasm", name);
+    if files.iter().any(|(rel, _)| *rel == "Cargo.toml") {
+        println!("  vudo build      # cargo → wasm32 → {}.wasm", name);
+    } else {
+        println!("  vudo build      # src/main.dol → {}.wasm", name);
+    }
     println!("  vudo test       # golden state hashes in vudo.toml");
     println!("  vudo run        # headless session, prints the state hash");
     Ok(())

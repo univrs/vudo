@@ -93,8 +93,9 @@ pub async fn execute(args: BuildArgs, _config: &VudoConfig) -> Result<()> {
     let source = fs::read_to_string(&entry)
         .with_context(|| format!("Failed to read DOL source {:?}", entry))?;
 
-    let (ast, wasm_module) =
-        compile_dol(&source).with_context(|| format!("DOL compilation failed for {:?}", entry))?;
+    let memory_pages = project.as_ref().and_then(|p| p.file.build.memory_pages);
+    let (ast, wasm_module) = compile_dol(&source, memory_pages)
+        .with_context(|| format!("DOL compilation failed for {:?}", entry))?;
 
     let output_path = args.output.unwrap_or_else(|| match &project {
         Some(p) => p.output(&manifest.name),
@@ -179,9 +180,13 @@ fn build_rust(project_path: &std::path::Path, output: &std::path::Path) -> Resul
 /// Calls the parser and `WasmCompiler` directly (rather than
 /// `metadol::compile_source`) because `--emit ast` needs the parsed AST too.
 /// Requires dol >= 0.8.2 for host imports on the VUDO VM ABI (`vudo`/`host_*`).
-fn compile_dol(source: &str) -> Result<(metadol::DolFile, Vec<u8>)> {
+fn compile_dol(source: &str, memory_pages: Option<u32>) -> Result<(metadol::DolFile, Vec<u8>)> {
     let ast = metadol::parse_dol_file(source).map_err(|e| anyhow::anyhow!("parse error: {}", e))?;
-    let wasm = metadol::WasmCompiler::new()
+    let mut compiler = metadol::WasmCompiler::new();
+    if let Some(pages) = memory_pages {
+        compiler = compiler.with_memory_pages(pages);
+    }
+    let wasm = compiler
         .compile_file(&ast)
         .map_err(|e| anyhow::anyhow!("WASM codegen error: {}", e))?;
     Ok((ast, wasm))
