@@ -1,6 +1,6 @@
 //! Shared harness for the `vudo_world_v1` tests: the vendored ABI TOML
 //! model, WAT guests generated from it, VM host instances, and the runner
-//! for the shared fixtures in `abi/fixtures.json`.
+//! for the shared fixtures (`fixtures.json`, vendored from univrs-dol).
 //!
 //! Ported from univrs-dol `worlds/host/native/src/abi.rs` and
 //! `worlds/host/native/tests/common/mod.rs`. The fixture runner follows
@@ -28,12 +28,20 @@ use wasmtime::{Config, Engine, Instance, Linker, Memory, Module, Store, Val};
 // Vendored ABI files
 // ---------------------------------------------------------------------------
 
-/// The vendored ABI TOML (copy of univrs-dol `worlds/abi/vudo-world-v1.toml`).
-pub const ABI_TOML: &str = include_str!("../../abi/vudo-world-v1.toml");
+/// The world ABI file. univrs-dol owns it (`worlds/abi/vudo-world-v1.toml`);
+/// vudo keeps one vendored copy, in the abi-conformance demo, whose
+/// `vendor.lock.json` records its source and SHA-256 and whose runner fails
+/// in CI when it drifts from univrs-dol main (`DEMOS_STRICT_DRIFT=1`).
+/// Resync with `node demos/revendor.mjs abi-conformance`.
+pub const ABI_TOML: &str =
+    include_str!("../../../../demos/abi-conformance/vendor/vudo-world-v1.toml");
 
-/// The vendored shared fixtures (copy of univrs-dol
-/// `worlds/conformance/abi/fixtures.json`).
-pub const FIXTURES: &str = include_str!("../../abi/fixtures.json");
+/// The shared fixtures (univrs-dol `worlds/conformance/abi/fixtures.json`),
+/// vendored beside the ABI file.
+pub const FIXTURES: &str = include_str!("../../../../demos/abi-conformance/vendor/fixtures.json");
+
+/// The vendored copies' lock file (source paths and SHA-256).
+pub const VENDOR_LOCK: &str = include_str!("../../../../demos/abi-conformance/vendor.lock.json");
 
 /// The whole ABI file.
 #[derive(Debug, Deserialize)]

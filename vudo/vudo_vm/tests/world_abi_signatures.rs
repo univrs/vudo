@@ -2,14 +2,14 @@
 //! §21.4 items 1–2).
 //!
 //! * Every `vudo_world_v1` import the VM linker registers matches the
-//!   vendored `abi/vudo-world-v1.toml`: no differing, missing or extra
+//!   vendored `vudo-world-v1.toml`: no differing, missing or extra
 //!   function.
 //! * The 16 legacy `vudo` imports still match `[legacy]` (§10.2).
 //! * The VM's Rust constants (status codes, records, handle layout,
 //!   capability states, async codes, ABI maxima) match the TOML.
-//! * The vendored TOML and fixtures are byte-identical to the univrs-dol
-//!   copies they were taken from (recorded SHA-256). See `abi/README.md`
-//!   for how to resync.
+//! * The TOML and fixtures are the one vendored copy, in
+//!   `demos/abi-conformance/vendor/`, whose lock names univrs-dol as the
+//!   source (roadmap V1). See `src/world/README.md` for how to resync.
 
 mod world_common;
 
@@ -21,16 +21,6 @@ use vudo_vm::world::status::{self, RESOURCE_UNAVAILABLE, SUCCESS};
 use vudo_vm::world::{limits, records, CapState, Decision, Family, WorldConfig, MODULE};
 use wasmtime::{Linker, Module, Store};
 use world_common::*;
-
-/// SHA-256 of univrs-dol `worlds/abi/vudo-world-v1.toml` after univrs/dol#103
-/// (the header says `vudo_world_v1` was first released in dol 0.8.4; notes
-/// only; recorded in `abi/README.md`).
-const DOL_ABI_TOML_SHA256: &str =
-    "b45f6e2059ceab2ab9733b3028c763642e07181c1501cb72763b3c54c7c53b21";
-/// SHA-256 of univrs-dol `worlds/conformance/abi/fixtures.json` (unchanged
-/// since `4309d71`, `feat/world-abi-v1-revisions`).
-const DOL_FIXTURES_SHA256: &str =
-    "6c92ca6c40fb4db5765497f55d5a4b2b47a5ebda4de93e820e157605f4ac5fb8";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -46,54 +36,28 @@ fn scratch_store(engine: &wasmtime::Engine) -> Store<vudo_vm::HostState> {
     )
 }
 
-/// The demos vendor the same file, and the demos CI job checks their copies
-/// against univrs-dol `main` (`DEMOS_STRICT_DRIFT`). Keeping this copy equal
-/// to theirs extends that check to the VM.
+/// One world ABI file (roadmap V1): the VM tests read the copy the
+/// abi-conformance demo vendors from univrs-dol, whose lock records the
+/// source and hash; the demos CI job fails when it drifts from univrs-dol
+/// main. No second copy may come back under vudo_vm.
 #[test]
-fn vm_abi_file_matches_the_demo_copies() {
-    for demo in ["cube", "abi-conformance"] {
-        let path = format!(
-            "{}/../../demos/{demo}/vendor/vudo-world-v1.toml",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let copy = std::fs::read_to_string(&path).expect(&path);
-        assert!(
-            copy == ABI_TOML,
-            "abi/vudo-world-v1.toml differs from {path}; resync both from univrs-dol (abi/README.md)"
-        );
+fn abi_file_is_the_one_univrs_dol_owns() {
+    let lock: serde_json::Value = serde_json::from_str(VENDOR_LOCK).unwrap();
+    assert_eq!(lock["source_repo"], "univrs-dol");
+    for (text, source) in [
+        (ABI_TOML, "worlds/abi/vudo-world-v1.toml"),
+        (FIXTURES, "worlds/conformance/abi/fixtures.json"),
+    ] {
+        let entry = lock["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["source"] == source)
+            .unwrap_or_else(|| panic!("{source} is not in the vendor lock"));
+        assert_eq!(entry["sha256"], sha256_hex(text.as_bytes()), "{source}");
     }
-}
-
-#[test]
-fn vendored_abi_files_match_recorded_dol_sha256() {
-    assert_eq!(
-        sha256_hex(ABI_TOML.as_bytes()),
-        DOL_ABI_TOML_SHA256,
-        "abi/vudo-world-v1.toml drifted from the recorded univrs-dol copy; see abi/README.md"
-    );
-    assert_eq!(
-        sha256_hex(FIXTURES.as_bytes()),
-        DOL_FIXTURES_SHA256,
-        "abi/fixtures.json drifted from the recorded univrs-dol copy; see abi/README.md"
-    );
-
-    // Optional upstream check: with VUDO_DOL_REPO pointing at a univrs-dol
-    // checkout, the live files there must still have the recorded hashes.
-    if let Ok(repo) = std::env::var("VUDO_DOL_REPO") {
-        let root = std::path::Path::new(&repo);
-        for (rel, want) in [
-            ("worlds/abi/vudo-world-v1.toml", DOL_ABI_TOML_SHA256),
-            ("worlds/conformance/abi/fixtures.json", DOL_FIXTURES_SHA256),
-        ] {
-            let bytes = std::fs::read(root.join(rel))
-                .unwrap_or_else(|e| panic!("VUDO_DOL_REPO: cannot read {rel}: {e}"));
-            assert_eq!(
-                sha256_hex(&bytes),
-                want,
-                "univrs-dol {rel} changed upstream; resync per abi/README.md"
-            );
-        }
-    }
+    let old = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("abi");
+    assert!(!old.exists(), "{old:?} is a second copy of the ABI file");
 }
 
 /// §21.4 item 1: every import links, alone and all together; a wrong

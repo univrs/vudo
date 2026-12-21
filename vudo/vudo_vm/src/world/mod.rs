@@ -5,10 +5,11 @@
 //! native reference host (`worlds/host/native` in univrs-dol, P3a): same
 //! validation order, status codes, record layouts, handle encoding,
 //! capability states, async asset lifecycle, packet copy and monotonic
-//! clock. The source of truth is `abi/vudo-world-v1.toml`, vendored from
-//! univrs-dol; `tests/world_abi_signatures.rs` checks the registrations and
-//! every constant here against it, and `tests/world_abi_conformance.rs` runs
-//! the shared fixtures (`abi/fixtures.json`) unmodified.
+//! clock. The source of truth is univrs-dol `worlds/abi/vudo-world-v1.toml`,
+//! vendored once into `demos/abi-conformance/vendor/`;
+//! `tests/world_abi_signatures.rs` checks the registrations and every
+//! constant here against it, and `tests/world_abi_conformance.rs` runs the
+//! shared fixtures unmodified. See `src/world/README.md`.
 //!
 //! * [`linker::add_to_linker`] registers the imports (called by
 //!   [`crate::linker::create_linker`]).
@@ -19,7 +20,7 @@
 //! * [`driver::WorldDriver`] is the one world driver (RFC 0004 §2.5):
 //!   `init`, frames/ticks, scripted input, VCIL replay, state hash.
 //!
-//! Divergences from the native host are listed in `abi/README.md`.
+//! Divergences from the native host are listed in `src/world/README.md`.
 
 pub mod capability;
 pub mod driver;
