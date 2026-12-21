@@ -95,9 +95,10 @@ fn orrery_script_reaches_golden_headless() {
     assert_eq!(out.state_hash_hex(), golden(ORRERY_GOLDEN));
     assert!(out.state_hash_hex().starts_with("fdeb673f"));
 
-    // VCIL v2 replay of the same session.
+    // VCIL v3 replay of the same session (v3 since univrs-dol's event
+    // records; the input records are unchanged).
     let log = d.input_log().unwrap().unwrap();
-    assert_eq!(u16::from_le_bytes([log[4], log[5]]), 2);
+    assert_eq!(u16::from_le_bytes([log[4], log[5]]), 3);
     let mut r = WorldDriver::new(&read(ORRERY), all_world()).unwrap();
     assert_eq!(
         r.replay_vcil(&log).unwrap().state_hash_hex(),

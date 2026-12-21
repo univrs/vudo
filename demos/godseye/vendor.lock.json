@@ -1,7 +1,7 @@
 {
   "source_repo": "univrs-dol",
   "source_branch": "detached",
-  "source_commit": "3694aefbbe579b4269372e9db934b705c8a21dd9",
+  "source_commit": "20eccd16f968ba5ef422c3330a7e5561ab56d7b7",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "build_info": [
     {
@@ -26,7 +26,7 @@
     {
       "vendored": "vendor/orrery.wasm",
       "source": "worlds/spirits/orrery/orrery.wasm",
-      "sha256": "53461b8ef0f05393a0e390a033c5d6073bb52734a946365acfa8cc4e5865c0a8"
+      "sha256": "12ab8e3f9ca8df94d233b0dc604dc061484501bbf33c59e08a9793b64237e533"
     },
     {
       "vendored": "vendor/script_state_hash.hex",
@@ -41,7 +41,7 @@
     {
       "vendored": "vendor/cube.wasm",
       "source": "worlds/spirits/cube/cube.wasm",
-      "sha256": "7959ff19b1b1d8c0ecbf76af08d7c25fc765027514c08f59e8327047e99b03f2"
+      "sha256": "6c5a210ac9d04ea70436f3e8adffc611072540c13ba8439827f2dfacd0771a7f"
     },
     {
       "vendored": "vendor/cube_script_state_hash.hex",
