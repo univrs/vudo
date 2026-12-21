@@ -39,6 +39,83 @@ pub const SCRIPT_FORMAT: &str = "vudo-world-script/1";
 /// `VCIL` kernel-input log header size (spirit-runtime README).
 pub const VCIL_HEADER: usize = 48;
 
+/// VCIL v3 (roadmap V2): a record whose `kind` has this bit set is an
+/// *event*, never kernel input.
+pub const EVENT_BIT: u16 = 0x8000;
+/// A rule check returned 0 (V3).
+pub const EVENT_RULE_VIOLATION: u16 = 0x8001;
+/// A rule check trapped, ran out of fuel or returned neither 0 nor 1 (V3).
+pub const EVENT_RULE_FAILURE: u16 = 0x8002;
+/// A prohibited host call was refused (V4).
+pub const EVENT_NORM_REFUSAL: u16 = 0x8003;
+/// An obligation passed its deadline (V4).
+pub const EVENT_OBLIGATION_MISSED: u16 = 0x8004;
+/// A value the Spirit or host chose to observe.
+pub const EVENT_OBSERVABLE: u16 = 0x8005;
+
+/// One event record of a VCIL v3 log, at the committed tick it belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorldEvent {
+    /// The committed tick the event belongs to (0 before the first one).
+    pub tick: u64,
+    /// `EVENT_*` (bit 15 set).
+    pub kind: u16,
+    /// Kind-specific: rule failure reason, refusal status; else 0.
+    pub aux: u16,
+    /// Rule index, ABI function index or observable id.
+    pub subject: u32,
+    /// Observable payload; else 0.
+    pub value: [i32; 3],
+}
+
+impl std::fmt::Display for WorldEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self.kind {
+            EVENT_RULE_VIOLATION => "rule_violation".to_string(),
+            EVENT_RULE_FAILURE => "rule_failure".to_string(),
+            EVENT_NORM_REFUSAL => "norm_refusal".to_string(),
+            EVENT_OBLIGATION_MISSED => "obligation_missed".to_string(),
+            EVENT_OBSERVABLE => "observable".to_string(),
+            k => format!("event {k:#06x}"),
+        };
+        write!(
+            f,
+            "{name} (aux {}, subject {}, value {:?}) at tick {}",
+            self.aux, self.subject, self.value, self.tick
+        )
+    }
+}
+
+/// An event for the guest to record at its current committed tick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewEvent {
+    /// `EVENT_*` (bit 15 set).
+    pub kind: u16,
+    /// Kind-specific; see [`WorldEvent::aux`].
+    pub aux: u16,
+    /// See [`WorldEvent::subject`].
+    pub subject: u32,
+    /// See [`WorldEvent::value`].
+    pub value: [i32; 3],
+}
+
+impl NewEvent {
+    /// An event of `kind` (which must have [`EVENT_BIT`] set).
+    pub fn new(kind: u16, aux: u16, subject: u32, value: [i32; 3]) -> Self {
+        Self {
+            kind,
+            aux,
+            subject,
+            value,
+        }
+    }
+}
+
+/// Called after each committed tick with that tick; the events it returns
+/// are recorded at it. Must be deterministic: replay calls it again and the
+/// events must match. Roadmap V3's rule checks run here.
+type EventSource = Box<dyn FnMut(u64) -> Vec<NewEvent> + Send>;
+
 /// Errors from the world driver. Every guest failure is reported, never
 /// retried, so a broken or starved guest cannot make a caller loop forever.
 #[derive(Debug, thiserror::Error)]
@@ -81,6 +158,9 @@ pub enum DriverError {
     /// A malformed script or log, or a replay that did not reach its end.
     #[error("{0}")]
     Input(String),
+    /// A replay recorded different events from the original run (V2).
+    #[error("replay diverged: {0}")]
+    ReplayDiverged(String),
 }
 
 /// One imported world family without a grant.
@@ -344,7 +424,7 @@ pub struct StepReport {
 }
 
 /// Where a session ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     /// Committed world tick (`world_tick()`), if the guest exports it.
     pub tick: Option<u64>,
@@ -352,6 +432,9 @@ pub struct Outcome {
     pub state_hash: [u8; 32],
     /// Fuel consumed since the driver was created.
     pub fuel: u64,
+    /// The event records in the guest's VCIL log, in log order (V2); empty
+    /// when the guest keeps no log or its log has no events.
+    pub events: Vec<WorldEvent>,
 }
 
 impl Outcome {
@@ -372,6 +455,7 @@ pub struct WorldDriver {
     frames_run: u64,
     initialized: bool,
     fuel: u64,
+    event_source: Option<EventSource>,
 }
 
 impl WorldDriver {
@@ -469,6 +553,7 @@ impl WorldDriver {
             frames_run: 0,
             initialized: false,
             fuel: 0,
+            event_source: None,
         })
     }
 
@@ -501,7 +586,88 @@ impl WorldDriver {
     pub fn init(&mut self) -> Result<StepReport, DriverError> {
         let r = self.call_status("init", &[])?;
         self.initialized = true;
+        // An init that commits a tick (the runtime Spirits commit tick 1)
+        // records at it; one that commits none records at tick 0.
+        self.after_commit(None)?;
         Ok(r)
+    }
+
+    /// Records `event` in the guest's VCIL log at its current committed
+    /// tick, through the guest's `vcil_record_event` export (V2). Fails,
+    /// and records nothing, when the kind lacks [`EVENT_BIT`], the guest
+    /// has no such export, or its log cannot hold events (v1/v2 or full).
+    pub fn record_event(&mut self, event: &NewEvent) -> Result<(), DriverError> {
+        if event.kind & EVENT_BIT == 0 {
+            return Err(DriverError::Input(format!(
+                "event kind {:#06x} lacks the event bit {EVENT_BIT:#06x}",
+                event.kind
+            )));
+        }
+        if !self.info.has("vcil_record_event") {
+            return Err(DriverError::Input(
+                "guest cannot record events: missing export vcil_record_event".into(),
+            ));
+        }
+        let [v0, v1, v2] = event.value;
+        self.call_status(
+            "vcil_record_event",
+            &[
+                Val::I32(i32::from(event.kind)),
+                Val::I32(i32::from(event.aux)),
+                Val::I32(event.subject as i32),
+                Val::I32(v0),
+                Val::I32(v1),
+                Val::I32(v2),
+            ],
+        )
+        .map(|_| ())
+    }
+
+    /// Calls `source` after `init` and after every committed tick, and
+    /// records the events it returns at that tick. Replay calls it the same
+    /// way, so the events must follow from the world alone. A `frame()`
+    /// that commits more than one tick is refused while a source is set:
+    /// the source would see only the last of them, and replay, which
+    /// commits one tick per call, would see each.
+    pub fn set_event_source(&mut self, source: impl FnMut(u64) -> Vec<NewEvent> + Send + 'static) {
+        self.event_source = Some(Box::new(source));
+    }
+
+    /// The committed tick, for [`Self::after_commit`]; `None` (and no call
+    /// into the guest, so no fuel) when no event source is set.
+    fn tick_for_events(&mut self) -> Result<Option<u64>, DriverError> {
+        if self.event_source.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(self.world_tick()?.unwrap_or(0)))
+    }
+
+    /// Runs the event source for the tick just committed. `before` is the
+    /// committed tick before the call (`None` after `init`).
+    fn after_commit(&mut self, before: Option<u64>) -> Result<(), DriverError> {
+        let Some(now) = self.tick_for_events()? else {
+            return Ok(());
+        };
+        if let Some(before) = before {
+            match now.saturating_sub(before) {
+                0 => return Ok(()),
+                1 => {}
+                n => {
+                    return Err(DriverError::Input(format!(
+                        "an event source needs one committed tick per call, but the \
+                         call committed {n} (ticks {} to {now}); drive the world with tick()",
+                        before + 1
+                    )))
+                }
+            }
+        }
+        let mut source = self.event_source.take().expect("checked above");
+        let events = source(now);
+        self.event_source = Some(source);
+        for e in &events {
+            self.record_event(e)?;
+        }
+        Ok(())
     }
 
     fn ensure_init(&mut self) -> Result<(), DriverError> {
@@ -529,8 +695,12 @@ impl WorldDriver {
         } else {
             &[]
         };
+        let before = self.tick_for_events()?;
         let r = self.call_status("frame", args)?;
         self.frames_run += 1;
+        if before.is_some() {
+            self.after_commit(before)?;
+        }
         Ok(r)
     }
 
@@ -539,7 +709,12 @@ impl WorldDriver {
         if !self.info.has("tick") {
             return Err(DriverError::NotAWorld("tick"));
         }
-        self.call_status("tick", &[])
+        let before = self.tick_for_events()?;
+        let r = self.call_status("tick", &[])?;
+        if before.is_some() {
+            self.after_commit(before)?;
+        }
+        Ok(r)
     }
 
     /// `init` if needed, then `tick()` × `n` (RFC 0004 N4).
@@ -617,7 +792,9 @@ impl WorldDriver {
                 )));
             }
         }
-        self.outcome()
+        let out = self.outcome()?;
+        compare_events(&vcil_events(log)?, &out.events)?;
+        Ok(out)
     }
 
     /// The committed state hash (`state_hash_ptr()`, 32 bytes).
@@ -661,10 +838,15 @@ impl WorldDriver {
 
     /// Tick and hash now.
     pub fn outcome(&mut self) -> Result<Outcome, DriverError> {
+        let events = match self.input_log()? {
+            Some(log) if !log.is_empty() => vcil_events(&log)?,
+            _ => Vec::new(),
+        };
         Ok(Outcome {
             tick: self.world_tick()?,
             state_hash: self.state_hash()?,
             fuel: self.fuel,
+            events,
         })
     }
 
@@ -733,26 +915,81 @@ impl WorldDriver {
     }
 }
 
-/// Checks a `VCIL` header and returns the tick of its last record.
-pub fn vcil_last_tick(log: &[u8]) -> Result<u64, DriverError> {
-    let bad = |m: &str| DriverError::Input(format!("invalid VCIL log: {m}"));
+fn bad_log(m: &str) -> DriverError {
+    DriverError::Input(format!("invalid VCIL log: {m}"))
+}
+
+/// Checks a `VCIL` v1–v3 header; returns the 32-byte records.
+fn vcil_records(log: &[u8]) -> Result<std::slice::ChunksExact<'_, u8>, DriverError> {
     if log.len() < VCIL_HEADER || &log[0..4] != b"VCIL" {
-        return Err(bad("missing VCIL magic"));
+        return Err(bad_log("missing VCIL magic"));
     }
     let version = u16::from_le_bytes([log[4], log[5]]);
     let record = usize::from(u16::from_le_bytes([log[6], log[7]]));
     let count = u32::from_le_bytes(log[8..12].try_into().unwrap()) as usize;
-    if !(1..=2).contains(&version) {
-        return Err(bad(&format!("unsupported version {version}")));
+    if !(1..=3).contains(&version) {
+        return Err(bad_log(&format!("unsupported version {version}")));
     }
     if record != 32 || log.len() != VCIL_HEADER + record * count {
-        return Err(bad("length does not match record_size x record_count"));
+        return Err(bad_log("length does not match record_size x record_count"));
     }
-    if count == 0 {
-        return Err(bad("no records"));
+    Ok(log[VCIL_HEADER..].chunks_exact(record))
+}
+
+fn record_kind(r: &[u8]) -> u16 {
+    u16::from_le_bytes([r[8], r[9]])
+}
+
+fn record_tick(r: &[u8]) -> u64 {
+    u64::from_le_bytes(r[0..8].try_into().unwrap())
+}
+
+/// Checks a `VCIL` header and returns the tick of its last input record
+/// (event records, v3, do not move it).
+pub fn vcil_last_tick(log: &[u8]) -> Result<u64, DriverError> {
+    vcil_records(log)?
+        .rev()
+        .find(|r| record_kind(r) & EVENT_BIT == 0)
+        .map(record_tick)
+        .ok_or_else(|| bad_log("no input records"))
+}
+
+/// The event records of a `VCIL` log, in log order (none before v3).
+pub fn vcil_events(log: &[u8]) -> Result<Vec<WorldEvent>, DriverError> {
+    let i32_at = |r: &[u8], at: usize| i32::from_le_bytes(r[at..at + 4].try_into().unwrap());
+    Ok(vcil_records(log)?
+        .filter(|r| record_kind(r) & EVENT_BIT != 0)
+        .map(|r| WorldEvent {
+            tick: record_tick(r),
+            kind: record_kind(r),
+            aux: u16::from_le_bytes([r[10], r[11]]),
+            subject: u32::from_le_bytes(r[12..16].try_into().unwrap()),
+            value: [i32_at(r, 20), i32_at(r, 24), i32_at(r, 28)],
+        })
+        .collect())
+}
+
+/// Fails at the first event where a replay differs from the original run.
+fn compare_events(original: &[WorldEvent], replay: &[WorldEvent]) -> Result<(), DriverError> {
+    let diverged = |m: String| Err(DriverError::ReplayDiverged(m));
+    for i in 0..original.len().max(replay.len()) {
+        match (original.get(i), replay.get(i)) {
+            (Some(a), Some(b)) if a == b => {}
+            (Some(a), Some(b)) if a.tick == b.tick => {
+                return diverged(format!(
+                    "at tick {} the original run recorded {a}, the replay {b}",
+                    a.tick
+                ))
+            }
+            (Some(a), Some(b)) if b.tick < a.tick => {
+                return diverged(format!("{b} is not in the original run"))
+            }
+            (Some(a), _) => return diverged(format!("{a} is missing from the replay")),
+            (None, Some(b)) => return diverged(format!("{b} is not in the original run")),
+            (None, None) => unreachable!(),
+        }
     }
-    let at = VCIL_HEADER + record * (count - 1);
-    Ok(u64::from_le_bytes(log[at..at + 8].try_into().unwrap()))
+    Ok(())
 }
 
 #[cfg(test)]
@@ -770,6 +1007,70 @@ mod tests {
         assert!(s.steps[0].tick);
     }
 
+    fn v3_log(records: &[(u64, u16, u32)]) -> Vec<u8> {
+        let mut log = vec![0u8; VCIL_HEADER];
+        log[0..4].copy_from_slice(b"VCIL");
+        log[4..6].copy_from_slice(&3u16.to_le_bytes());
+        log[6..8].copy_from_slice(&32u16.to_le_bytes());
+        log[8..12].copy_from_slice(&(records.len() as u32).to_le_bytes());
+        for &(tick, kind, subject) in records {
+            let mut r = [0u8; 32];
+            r[0..8].copy_from_slice(&tick.to_le_bytes());
+            r[8..10].copy_from_slice(&kind.to_le_bytes());
+            r[12..16].copy_from_slice(&subject.to_le_bytes());
+            log.extend_from_slice(&r);
+        }
+        log
+    }
+
+    #[test]
+    fn v3_events_do_not_move_the_last_input_tick() {
+        let log = v3_log(&[
+            (0, EVENT_RULE_VIOLATION, 2),
+            (1, 0, 0),
+            (2, 1, 0),
+            (2, EVENT_OBSERVABLE, 7),
+            (2, EVENT_RULE_FAILURE, 0),
+        ]);
+        assert_eq!(vcil_last_tick(&log).unwrap(), 2);
+        let ev = vcil_events(&log).unwrap();
+        let got: Vec<(u64, u16, u32)> = ev.iter().map(|e| (e.tick, e.kind, e.subject)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (0, EVENT_RULE_VIOLATION, 2),
+                (2, EVENT_OBSERVABLE, 7),
+                (2, EVENT_RULE_FAILURE, 0)
+            ]
+        );
+        // Events only: no input record to end on.
+        assert!(vcil_last_tick(&v3_log(&[(0, EVENT_OBSERVABLE, 1)])).is_err());
+        assert!(vcil_events(&v3_log(&[])).unwrap().is_empty());
+    }
+
+    #[test]
+    fn event_comparison_names_the_first_difference() {
+        let e = |tick, subject| WorldEvent {
+            tick,
+            kind: EVENT_OBSERVABLE,
+            aux: 0,
+            subject,
+            value: [0; 3],
+        };
+        assert!(compare_events(&[e(1, 1), e(2, 2)], &[e(1, 1), e(2, 2)]).is_ok());
+        let m = compare_events(&[e(3, 1)], &[e(3, 2)])
+            .unwrap_err()
+            .to_string();
+        assert!(
+            m.contains("at tick 3") && m.contains("subject 1") && m.contains("subject 2"),
+            "{m}"
+        );
+        let m = compare_events(&[e(3, 1)], &[]).unwrap_err().to_string();
+        assert!(m.contains("missing from the replay"), "{m}");
+        let m = compare_events(&[], &[e(4, 1)]).unwrap_err().to_string();
+        assert!(m.contains("not in the original run"), "{m}");
+    }
+
     #[test]
     fn vcil_header_checks() {
         let mut log = vec![0u8; 48 + 64];
@@ -780,6 +1081,8 @@ mod tests {
         log[48 + 32..48 + 40].copy_from_slice(&7u64.to_le_bytes());
         assert_eq!(vcil_last_tick(&log).unwrap(), 7);
         log[4] = 3;
+        assert_eq!(vcil_last_tick(&log).unwrap(), 7);
+        log[4] = 4;
         assert!(vcil_last_tick(&log).is_err());
         log[4] = 2;
         assert!(vcil_last_tick(&log[..100]).is_err());
