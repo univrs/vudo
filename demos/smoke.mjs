@@ -281,7 +281,8 @@ if (!only.length || only.includes('godseye-worlds')) {
     { id: 'hello-dol', golden: 'vendor/hello_ticks_600_state_hash.hex', tick: 600, session: 'ticks', nexus: 'match' },
   ];
   // "matches nexus" only if a recorded run is for the vendored wasm; an
-  // older build's run stays as history ("no node run for this build yet").
+  // older build's run with the same hash shows as "other-wasm", any other
+  // as history ("no node run for this build yet").
   const nx = JSON.parse(readFileSync(join(DEMOS_DIR, 'godseye/nexus-runs.json'), 'utf8'));
   // The same holds for every world: expect "match" exactly when a run of its
   // vendored wasm in that session is recorded.
@@ -289,8 +290,13 @@ if (!only.length || only.includes('godseye-worlds')) {
   for (const w of WORLDS) {
     const sha = createHash('sha256').update(readFileSync(join(DEMOS_DIR, 'godseye/vendor', wasmOf[/** @type {'orrery'|'cube'|'hello-dol'} */ (w.id)]))).digest('hex');
     const session = w.session === 'oracle' ? 'scripted' : 'ticks';
-    if (nx.runs.some((/** @type {any} */ r) => r.world === w.id && r.session === session && r.wasm_sha256 === sha)) w.nexus = 'match';
-    else if (w.nexus === 'match') w.nexus = 'none';
+    const golden = readFileSync(join(DEMOS_DIR, 'godseye', w.golden), 'utf8').trim();
+    const runs = nx.runs.filter((/** @type {any} */ r) => r.world === w.id && r.session === session);
+    if (runs.some((/** @type {any} */ r) => r.wasm_sha256 === sha)) w.nexus = 'match';
+    // A run of another build that reached the same hash at the same tick
+    // shows as "same hash, other wasm build" (oracle.js `other-wasm`).
+    else if (runs.some((/** @type {any} */ r) => r.tick === w.tick && r.state_hash === golden)) w.nexus = 'other-wasm';
+    else w.nexus = 'none';
   }
   /** @type {string[]} */
   const problems = [];

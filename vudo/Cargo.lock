@@ -584,13 +584,14 @@ dependencies = [
 
 [[package]]
 name = "dol"
-version = "0.8.3"
+version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fac1665ca46e9eb66ac824262f30f458f16e5ce94418ad61afc654c524da1371"
+checksum = "6a39c3565b73e74a7f0905c9b5a9c9ff1a8f490b72332a2500902edcd0cbcbb5"
 dependencies = [
  "logos",
  "thiserror 1.0.69",
  "wasm-encoder 0.41.2",
+ "wasmparser 0.207.0",
 ]
 
 [[package]]
@@ -2680,6 +2681,19 @@ checksum = "c55db9c896d70bd9fa535ce83cd4e1f2ec3726b0edd2142079f594fc3be1cb35"
 dependencies = [
  "leb128fmt",
  "wasmparser 0.243.0",
+]
+
+[[package]]
+name = "wasmparser"
+version = "0.207.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e19bb9f8ab07616da582ef8adb24c54f1424c7ec876720b7da9db8ec0626c92c"
+dependencies = [
+ "ahash",
+ "bitflags",
+ "hashbrown 0.14.5",
+ "indexmap",
+ "semver",
 ]
 
 [[package]]
