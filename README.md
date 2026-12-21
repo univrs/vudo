@@ -36,8 +36,8 @@ vudo summon ./my-spirit.spirit
 
 | Feature | Description |
 |---------|-------------|
-| **Sandbox Isolation** | 6-state lifecycle (Created → Initializing → Running → Suspended → Terminated) |
-| **Capability System** | 14 capability types with cryptographic grants |
+| **Sandbox Isolation** | 6-state lifecycle: Initializing → Ready → Running and back to Ready after each call; Paused when fuel runs out (refuel to resume); Terminated, or Failed on a trap |
+| **Capability System** | 24 capability types with cryptographic grants |
 | **Fuel Metering** | Deterministic execution bounds (default: 1B units) |
 | **Ed25519 Signatures** | Full signing and verification for Spirit packages |
 | **Local Registry** | Filesystem-based Spirit storage (~/.vudo/registry/) |
