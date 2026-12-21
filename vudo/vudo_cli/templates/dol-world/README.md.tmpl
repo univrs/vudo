@@ -1,0 +1,23 @@
+# {{name}}
+
+A `vudo_world_v1` world Spirit written entirely in DOL (RFC 0004, Track B).
+It starts as univrs-dol's hello-dol world, so its golden equals hello-dol's.
+
+```bash
+vudo build                 # src/main.dol → {{name}}.wasm, no Rust needed
+vudo test                  # replay the golden in vudo.toml
+vudo run                   # the [run] session; prints tick and state hash
+vudo run --ticks 600       # init + tick() x 600, headless
+vudo serve --open          # play it in the browser at http://127.0.0.1:8686/
+vudo publish               # sign and publish ([publish] in vudo.toml)
+```
+
+- `src/main.dol`: the whole world. Host functions are declared as
+  bodiless `sex fun`s from `vudo_world_v1`; `init`, `tick`, `frame`,
+  `state_hash_ptr` and `world_tick` are the guest exports. Its header
+  comment describes the world and the bytes it hashes.
+- `manifest.toml`: the signed Spirit manifest (`[resources] fuel` is the
+  budget for a run on a node, at most 50M); `vudo.toml`: the project.
+
+Changing `src/main.dol` can change the state hash on purpose: run
+`vudo test --bless` to re-pin the golden, and commit it.

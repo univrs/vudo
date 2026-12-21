@@ -265,3 +265,60 @@ fn world_template_builds_and_passes_its_goldens() {
     let out = ok(&real_home(&["test"]), "vudo test");
     assert!(out.contains("2 passed, 0 failed"), "{out}");
 }
+
+/// `vudo new --template dol-world`: hello-dol written in DOL, built by the
+/// DOL compiler inside `vudo build` with no Rust toolchain. Same source and
+/// compiler as the godseye demo's vendored hello.wasm, so the bytes match.
+fn dol_world_project(tmp: &Path) -> PathBuf {
+    ok(
+        &vudo(
+            &["new", "my-dol-world", "--template", "dol-world"],
+            tmp,
+            tmp,
+        ),
+        "vudo new --template dol-world",
+    );
+    tmp.join("my-dol-world")
+}
+
+#[test]
+fn dol_world_template_builds_hello_dol_and_passes_its_golden() {
+    let tmp = TempDir::new().unwrap();
+    let p = dol_world_project(tmp.path());
+    let toml = fs::read_to_string(p.join("vudo.toml")).unwrap();
+    assert!(toml.contains("track = \"dol\""), "{toml}");
+    let m: spirit_runtime::Manifest =
+        toml::from_str(&fs::read_to_string(p.join("manifest.toml")).unwrap()).unwrap();
+    assert_eq!(m.abi.as_deref(), Some("vudo_world_v1"));
+
+    ok(&vudo(&["build"], &p, tmp.path()), "vudo build");
+    let built = fs::read(p.join("my-dol-world.wasm")).expect("vudo build writes <name>.wasm");
+    let vendored = fs::read(repo().join("demos/godseye/vendor/hello.wasm")).unwrap();
+    assert!(
+        built == vendored,
+        "template build differs from the vendored hello.wasm"
+    );
+
+    let out = ok(&vudo(&["test"], &p, tmp.path()), "vudo test");
+    assert!(out.contains("1 passed, 0 failed"), "{out}");
+}
+
+#[test]
+fn dol_world_memory_pages_sets_the_module_memory() {
+    let tmp = TempDir::new().unwrap();
+    let p = dol_world_project(tmp.path());
+    let toml = p.join("vudo.toml");
+    let t = fs::read_to_string(&toml)
+        .unwrap()
+        .replace("[build]\n", "[build]\nmemory_pages = 12\n");
+    fs::write(&toml, t).unwrap();
+    ok(&vudo(&["build"], &p, tmp.path()), "vudo build");
+    let wasm = fs::read(p.join("my-dol-world.wasm")).unwrap();
+    let engine = wasmtime::Engine::default();
+    let module = wasmtime::Module::new(&engine, &wasm).unwrap();
+    let pages = module
+        .exports()
+        .find_map(|e| e.ty().memory().map(|m| m.minimum()))
+        .expect("an exported memory");
+    assert_eq!(pages, 12);
+}
