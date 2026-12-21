@@ -1,7 +1,7 @@
 {
   "source_repo": "univrs-dol",
-  "source_branch": "docs/abi-header-085",
-  "source_commit": "d256baeebc20a78bc1b85a8e61f57fd1f2ea2903",
+  "source_branch": "detached",
+  "source_commit": "3694aefbbe579b4269372e9db934b705c8a21dd9",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "files": [
     {
