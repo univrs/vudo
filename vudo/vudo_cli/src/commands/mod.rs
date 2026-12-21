@@ -24,6 +24,7 @@ pub mod summon;
 pub mod test;
 pub mod uninstall;
 pub mod upgrade;
+pub mod version;
 
 // Re-export Args structs for convenience
 pub use build::BuildArgs;
