@@ -6,36 +6,37 @@ use colored::*;
 use std::fs;
 use std::path::PathBuf;
 
+use super::remote::{RemoteArgs, NEXUS};
 use crate::config::VudoConfig;
+use vudo_cli::node::{self, Target};
 
 #[derive(Args, Debug)]
 pub struct InfoArgs {
-    /// Path to Spirit package or name from Imaginarium
+    /// Path to a Spirit package, or a Spirit on a node: content hash (64 hex)
+    /// or name `<author key hex>/<name>@<version>`
     pub spirit: String,
 
     /// Show detailed information
     #[arg(short, long)]
     pub verbose: bool,
+
+    #[command(flatten)]
+    pub remote: RemoteArgs,
 }
 
 pub async fn execute(args: InfoArgs, _config: &VudoConfig) -> Result<()> {
+    let spirit_path = PathBuf::from(&args.spirit);
+    if !spirit_path.exists() {
+        return show_remote_spirit_info(&args).await;
+    }
+
     println!(
         "{} Spirit information: {}",
         "Fetching".green().bold(),
         args.spirit.cyan()
     );
     println!();
-
-    // Check if it's a local file or remote Spirit
-    let spirit_path = PathBuf::from(&args.spirit);
-
-    if spirit_path.exists() {
-        show_local_spirit_info(&spirit_path, args.verbose)?;
-    } else {
-        show_remote_spirit_info(&args.spirit, args.verbose).await?;
-    }
-
-    Ok(())
+    show_local_spirit_info(&spirit_path, args.verbose)
 }
 
 fn show_local_spirit_info(path: &PathBuf, verbose: bool) -> Result<()> {
@@ -90,33 +91,55 @@ fn show_local_spirit_info(path: &PathBuf, verbose: bool) -> Result<()> {
     Ok(())
 }
 
-async fn show_remote_spirit_info(name: &str, verbose: bool) -> Result<()> {
+/// Everything shown here comes from the package the node serves, after the
+/// same checks `vudo fetch` makes (content hash, both signatures, the name
+/// record). Nodes keep no download counts or ratings, so none are shown.
+async fn show_remote_spirit_info(args: &InfoArgs) -> Result<()> {
+    let target: Target = args.spirit.parse().with_context(|| {
+        format!(
+            "{:?}: no such file, and not a Spirit address (a 64-hex content hash \
+             or <author key hex>/<name>@<version>)",
+            args.spirit
+        )
+    })?;
+    let section = args.remote.section()?;
+    let url = args.remote.node_url(&section, Some(NEXUS))?;
+    // Reads are public, as for `vudo fetch`.
+    let auth = args.remote.credentials(&section).unwrap_or(None);
+    let client = node::Node::new(&url, auth);
+    println!(
+        "{} Spirit information: {} from {}",
+        "Fetching".green().bold(),
+        args.spirit.cyan(),
+        client.base()
+    );
+    println!();
+
+    let fetched = client.fetch(&target, &section.providers).await?;
+    let m = &fetched.package.manifest;
     println!("{} Remote Spirit", "Type:".cyan().bold());
-    println!("{} {}", "Name:".cyan(), name);
-
-    // In a real implementation, this would:
-    // 1. Query the registry
-    // 2. Fetch metadata
-    // 3. Display information
-
-    println!("{} 1.0.0", "Version:".cyan());
-    println!("{} @example", "Creator:".cyan());
-    println!("{} 1,234", "Downloads:".cyan());
-    println!("{} ★★★★☆ (4.5/5)", "Rating:".cyan());
-
-    if verbose {
-        println!();
-        println!("{}", "Description:".cyan().bold());
-        println!("  A fantastic Spirit that does amazing things.");
-        println!();
-        println!("{}", "Capabilities:".cyan().bold());
-        println!("  - Compute");
-        println!("  - Memory");
-        println!();
-        println!("{}", "Dependencies:".cyan().bold());
-        println!("  - @std/io@1.0.0");
-        println!("  - @std/math@2.1.0");
+    println!("{} {}", "Name:".cyan(), fetched.package.name());
+    println!("{} {}", "Version:".cyan(), m.version);
+    println!("{} {}", "Author:".cyan(), m.author);
+    println!("{} {}", "Content hash:".cyan(), fetched.hash);
+    println!("{} {}", "ABI:".cyan(), m.abi.as_deref().unwrap_or("vudo"));
+    if let Some(w) = &m.world {
+        println!(
+            "{} {} Hz, exports {}",
+            "World:".cyan(),
+            w.fixed_hz,
+            w.exports.join(", ")
+        );
     }
-
+    if let Some(s) = m.presentation.as_ref().and_then(|p| p.summary.as_ref()) {
+        println!("{} {}", "Summary:".cyan(), s);
+    }
+    println!("{} {} bytes", "WASM:".cyan(), fetched.wasm.len());
+    if args.verbose {
+        if let Some(desc) = &m.description {
+            println!("{} {}", "Description:".cyan(), desc);
+        }
+    }
+    println!("\n{} Signatures verified", "✓".green().bold());
     Ok(())
 }
