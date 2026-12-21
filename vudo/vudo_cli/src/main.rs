@@ -107,6 +107,9 @@ enum Commands {
 
     /// Update vudo CLI
     Upgrade(UpgradeArgs),
+
+    /// Print the version; with --full, the DOL compiler, VM commit and world ABI
+    Version(commands::version::VersionArgs),
 }
 
 #[tokio::main]
@@ -157,6 +160,11 @@ async fn main() -> Result<()> {
         Commands::Doc(args) => commands::doc::execute(args, &config).await,
         Commands::Dol(args) => commands::dol::execute(args, &config).await,
         Commands::Upgrade(args) => commands::upgrade::execute(args, &config).await,
+        Commands::Version(args) => {
+            // Only the version on stdout, like `--version`: no log lines.
+            commands::version::execute(&args);
+            return Ok(());
+        }
     };
 
     // Handle result and print appropriate message
