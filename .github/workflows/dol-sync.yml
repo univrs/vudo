@@ -1,0 +1,90 @@
+name: dol sync
+
+# Keeps this repo on the newest dol release, with no version typed by hand.
+# When crates.io has a newer dol than vudo/Cargo.lock locks: bump the pin
+# (.github/scripts/dol-sync-bump.sh), open a PR, wait for its CI (every test
+# runs there), and merge it when every check passes.
+#
+# Starts when univrs/dol's release job sends `dol-release`, hourly as a
+# fallback, or by hand. Needs the UNIVRS_SYNC_TOKEN secret (contents and
+# pull-request write): PRs opened with the built-in token would get no CI.
+
+on:
+  repository_dispatch:
+    types: [dol-release]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: dol-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ secrets.UNIVRS_SYNC_TOKEN }}
+    steps:
+      - name: Token present
+        id: token
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::UNIVRS_SYNC_TOKEN is not set; dol sync is off"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          token: ${{ secrets.UNIVRS_SYNC_TOKEN }}
+
+      - name: Newer dol on crates.io?
+        id: v
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          newest=$(curl -fsS -A "univrs-dol-sync (github.com/univrs)" https://crates.io/api/v1/crates/dol \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["crate"]["max_stable_version"])')
+          locked=$(awk '/^name = "dol"$/{f=1;next} f&&/^version = /{gsub(/"/,"",$3);print $3;exit}' vudo/Cargo.lock)
+          echo "locked $locked, newest $newest"
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          if [ "$(printf '%s\n%s\n' "$locked" "$newest" | sort -V | tail -1)" = "$locked" ]; then
+            echo "bump=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "bump=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.v.outputs.bump == 'true'
+
+      - name: Open the PR, wait for its checks, merge
+        if: steps.v.outputs.bump == 'true'
+        env:
+          V: ${{ steps.v.outputs.newest }}
+        run: |
+          branch="bot/dol-$V"
+          git config user.name "univrs-dol-sync"
+          git config user.email "univrs-dol-sync@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            # An earlier run already pushed this bump: use it as it is.
+            git fetch origin "$branch"
+            git switch -c "$branch" FETCH_HEAD
+          else
+            .github/scripts/dol-sync-bump.sh "$V"
+            git switch -c "$branch"
+            git commit -am "chore: build with dol $V"
+            git push origin "$branch"
+          fi
+          gh pr view "$branch" >/dev/null 2>&1 || gh pr create --base main --head "$branch" \
+            --title "chore: build with dol $V" \
+            --body "Opened by the dol sync workflow: dol $V is on crates.io. It bumps the dol pin; CI runs every test. It merges itself when every check passes."
+          sha=$(git rev-parse HEAD)
+          for i in $(seq 1 30); do [ -n "$(gh pr checks "$branch" 2>/dev/null)" ] && break; sleep 10; done
+          gh pr checks "$branch" --watch --fail-fast --interval 30
+          gh pr merge "$branch" --squash --match-head-commit "$sha" --delete-branch
