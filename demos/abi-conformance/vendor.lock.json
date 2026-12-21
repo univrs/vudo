@@ -1,7 +1,7 @@
 {
   "source_repo": "univrs-dol",
   "source_branch": "detached",
-  "source_commit": "3694aefbbe579b4269372e9db934b705c8a21dd9",
+  "source_commit": "20eccd16f968ba5ef422c3330a7e5561ab56d7b7",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "files": [
     {
@@ -12,7 +12,7 @@
     {
       "vendored": "vendor/vudo-world-v1.toml",
       "source": "worlds/abi/vudo-world-v1.toml",
-      "sha256": "b45f6e2059ceab2ab9733b3028c763642e07181c1501cb72763b3c54c7c53b21"
+      "sha256": "bcd763830a392ba0c2cc7be9c8e6af03dc3a6a233c8bbd7c2ea24d243df77bc9"
     }
   ]
 }

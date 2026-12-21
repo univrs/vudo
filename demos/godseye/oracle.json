@@ -1,7 +1,7 @@
 {
   "note": "Headless oracle for the God's Eye page (oracle.js). Written by `node demos/godseye/run.mjs --write-oracle`; every plain run recomputes it and fails on any difference.",
   "guest": "orrery",
-  "wasm_sha256": "53461b8ef0f05393a0e390a033c5d6073bb52734a946365acfa8cc4e5865c0a8",
+  "wasm_sha256": "12ab8e3f9ca8df94d233b0dc604dc061484501bbf33c59e08a9793b64237e533",
   "world_id": "4811acfcfe7ddb5d074c38f3a359d20481930bf3b2478f18a5fa2dde6e52dfe5",
   "sessions": {
     "scripted": {
