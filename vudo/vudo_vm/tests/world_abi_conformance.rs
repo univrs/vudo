@@ -2,7 +2,7 @@
 //! (Phase P3b), one test per item.
 //!
 //! Ported from univrs-dol `worlds/host/native/tests/abi_conformance.rs`.
-//! Items 3–8 and 10 run the shared fixtures in `abi/fixtures.json`
+//! Items 3–8 and 10 run the shared fixtures (`fixtures.json`, vendored from univrs-dol)
 //! (filtered by `item`, unmodified) and then the native-only checks the
 //! fixture format cannot express: a guest without memory, two instances
 //! (cross-instance handles), budgets, policy changes between calls, and
