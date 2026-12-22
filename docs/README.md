@@ -9,6 +9,7 @@ Welcome to the VUDO platform documentation. This guide covers the core component
 3. [Manifest Guide](./manifest-guide.md) - Spirit package manifests
 4. [Signing Guide](./signing-guide.md) - Ed25519 cryptographic signing
 5. [Registry Guide](./registry-guide.md) - Installing and managing Spirits
+6. [DOL platform maturity roadmap](./dol-platform-maturity-roadmap.md) - Build order for DOL, DOLOS, the CLI tools and VUDO VM (2026-12-21)
 
 ## Quick Start
 
