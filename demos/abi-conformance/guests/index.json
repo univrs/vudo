@@ -3,6 +3,7 @@
   "guest_nomem",
   "guest_scribble",
   "single_host_capability_query",
+  "single_host_rule_check",
   "single_host_time_monotonic_us",
   "single_host_input_poll",
   "single_host_pointer_lock",
@@ -21,5 +22,7 @@
   "bad_wrong_sig_gpu_destroy",
   "bad_wrong_sig_time_i32",
   "bad_removed_frame_reset",
-  "bad_legacy_time_now"
+  "bad_legacy_time_now",
+  "rule_check",
+  "rule_check_nolog"
 ]

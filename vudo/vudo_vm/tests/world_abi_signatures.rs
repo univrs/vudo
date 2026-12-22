@@ -66,7 +66,7 @@ fn abi_file_is_the_one_univrs_dol_owns() {
 fn world_v1_every_import_links() {
     let (engine, linker) = engine_and_linker();
     let mut run = Run::granted();
-    assert_eq!(spec().functions.len(), 16);
+    assert_eq!(spec().functions.len(), 17);
     assert_eq!(run.call("host_pointer_lock", &[1]), 0);
 
     for f in &spec().functions {
@@ -125,7 +125,7 @@ fn world_v1_registrations_match_abi_toml() {
     let empty: Linker<vudo_vm::HostState> = Linker::new(&engine);
     assert_eq!(
         diff_against_world_v1(&registered_signatures(&empty, &mut store, MODULE)).len(),
-        16
+        17
     );
 }
 

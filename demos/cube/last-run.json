@@ -46,12 +46,12 @@
     {
       "name": "drift vendor/vudo-world-v1.toml",
       "ok": true,
-      "detail": "sha256 bcd763830a392ba0c2cc7be9c8e6af03dc3a6a233c8bbd7c2ea24d243df77bc9"
+      "detail": "sha256 43959a7753afb8039ddd358d5986f69658761f33ac0887c3e40d6182970b012d"
     },
     {
       "name": "drift univrs-dol:worlds/abi/vudo-world-v1.toml",
       "ok": true,
-      "detail": "matches lock"
+      "detail": "WARN checkout has sha256 bcd763830a392ba0…; matches lock at 958dc30"
     },
     {
       "name": "drift vendor/cube.wasm",
@@ -226,7 +226,7 @@
     {
       "name": "[cube] replay headless == live hash",
       "ok": true,
-      "detail": "634 ticks, 12 events, 675 logged host results, 11.1 ms"
+      "detail": "634 ticks, 12 events, 675 logged host results, 10.6 ms"
     },
     {
       "name": "[cube] replay reproduces the guest VCIL log byte for byte",
@@ -366,7 +366,7 @@
     {
       "name": "[dev] replay headless == live hash",
       "ok": true,
-      "detail": "644 ticks, 57 events, 46 logged host results, 5.6 ms"
+      "detail": "644 ticks, 57 events, 46 logged host results, 6.1 ms"
     },
     {
       "name": "[dev] replay of the render-denied log == live hash",
@@ -429,5 +429,5 @@
       "detail": "-3 -2 -1, adapter called 1x"
     }
   ],
-  "timestamp": "2026-12-21T07:54:32Z"
+  "timestamp": "2026-12-22T15:49:03Z"
 }

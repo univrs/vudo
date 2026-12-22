@@ -226,6 +226,7 @@ export const MODULE = 'vudo_world_v1';
 /** @type {ReadonlyArray<FnSig>} */
 export const FUNCTIONS = Object.freeze([
   { name: 'host_capability_query', family: 'world.core.v1', params: ['i32', 'i32', 'i32', 'i32', 'i32'], result: 'i32' },
+  { name: 'host_rule_check', family: 'world.core.v1', params: ['i32'], result: 'i32' },
   { name: 'host_time_monotonic_us', family: 'world.time.v1', params: [], result: 'i64' },
   { name: 'host_input_poll', family: 'world.input.v1', params: ['i32', 'i32', 'i32', 'i32'], result: 'i32' },
   { name: 'host_pointer_lock', family: 'world.input.v1', params: ['i32'], result: 'i32' },
@@ -601,6 +602,20 @@ export function defaultConfig(over = {}) {
   };
 }
 
+/** Export-name prefix of a world's rule checks (RFC 0007). */
+export const RULE_EXPORT_PREFIX = 'dol_rule.';
+/** VCIL v3 rule_failure event kind. */
+const RULE_FAILURE = 0x8002;
+/** host_rule_check: the check failed and the host logged it. */
+const RULE_FAILED = 2;
+const utf8 = new TextEncoder();
+/** Orders strings by their UTF-8 bytes, as the native hosts sort. @param {string} a @param {string} b */
+function byUtf8(a, b) {
+  const x = utf8.encode(a), y = utf8.encode(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+}
+
 /** Everything one guest instance can reach (native `HostState`). */
 export class WorldHost {
   /**
@@ -633,6 +648,10 @@ export class WorldHost {
     this.worlds = new Map();
     /** @type {WebAssembly.Memory|null} */
     this.memory = null;
+    /** The guest's exports, for host_rule_check. @type {WebAssembly.Exports|null} */
+    this.exports = null;
+    /** Rule-check export names, sorted by UTF-8 bytes (V3). @type {string[]} */
+    this.rules = [];
     this.disposed = false;
     /** @type {GpuBackend|null} null = headless fake */
     this.gpu = null;
@@ -702,6 +721,36 @@ export class WorldHost {
   bind(instance) {
     const m = instance.exports.memory;
     this.memory = m instanceof WebAssembly.Memory ? m : null;
+    this.exports = instance.exports;
+    this.rules = Object.keys(instance.exports).filter((n) => n.startsWith(RULE_EXPORT_PREFIX)).sort(byUtf8);
+  }
+
+  /**
+   * host_rule_check (RFC 0007, roadmap V3): runs rule check `index` and
+   * returns 1 (holds) or 0 (violated). A check that throws (aux 1) or returns
+   * anything but 0 or 1 (aux 3) is logged as a rule_failure through the
+   * guest's vcil_record_event, and 2 is returned. The browser meters no
+   * fuel, so it never records aux 2; compiled checks are loop-free.
+   * @param {number} index
+   */
+  opRuleCheck(index) {
+    const name = this.rules[index];
+    const check = name === undefined ? undefined : this.exports?.[name];
+    if (typeof check !== 'function') return S.INVALID_ARGUMENT;
+    let aux;
+    try {
+      const r = check.length === 0 ? check() : undefined;
+      if (r === 1 || r === 0) return r;
+      aux = 3;
+    } catch {
+      aux = 1;
+    }
+    const record = this.exports?.vcil_record_event;
+    if (typeof record !== 'function') return S.RESOURCE_UNAVAILABLE;
+    let s;
+    try { s = record(RULE_FAILURE, aux, index, 0, 0, 0); } catch { return S.INTERNAL_ERROR; }
+    if (s === S.SUCCESS) return RULE_FAILED;
+    return typeof s === 'number' && s < 0 ? s : S.INTERNAL_ERROR;
   }
 
   /** §11.3: only between guest calls. @param {string} family @param {Decision} d */
@@ -814,6 +863,7 @@ export class WorldHost {
     const ix = /** @type {Record<string, Function>} */ ({
       host_capability_query: (/** @type {number} */ np, /** @type {number} */ nl, /** @type {number} */ v, /** @type {number} */ rp, /** @type {number} */ rl) =>
         this.withGuest('world.core', (g) => this.opCapabilityQuery(g, np, nl, v, rp, rl)),
+      host_rule_check: (/** @type {number} */ index) => this.gated('world.core', () => this.opRuleCheck(index)),
       host_time_monotonic_us: () => {
         const s = this.gate('world.time');
         return BigInt(s === S.SUCCESS ? this.nowUs() : s);

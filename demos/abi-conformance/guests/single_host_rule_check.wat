@@ -1,0 +1,1 @@
+(module (import "vudo_world_v1" "host_rule_check" (func (param i32) (result i32))))

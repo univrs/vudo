@@ -4,13 +4,16 @@
 //! `tests/world_abi_signatures.rs` (§20.1: no silent divergence): a
 //! differing, missing or extra function fails that test.
 
-use wasmtime::{Caller, Extern, Linker};
+use wasmtime::{Caller, Extern, Linker, Trap};
 
 use super::capability::Family;
+use super::driver::EVENT_RULE_FAILURE;
 use super::guest::Guest;
 use super::host::WorldHost;
-use super::status::{Status, INTERNAL_ERROR, OUT_OF_BOUNDS};
-use super::MODULE;
+use super::status::{
+    Status, INTERNAL_ERROR, INVALID_ARGUMENT, OUT_OF_BOUNDS, RESOURCE_UNAVAILABLE, SUCCESS,
+};
+use super::{MODULE, RULE_CHECK_FUEL, RULE_FAILED, RULE_HOLDS, RULE_VIOLATED};
 use crate::capability::CapabilitySet;
 use crate::linker::HostState;
 
@@ -52,7 +55,75 @@ fn unimplemented_family(caller: &mut Caller<'_, HostState>, family: Family) -> i
     gated(caller, family, |_| Err(INTERNAL_ERROR))
 }
 
-/// Adds all 16 `vudo_world_v1` functions to `linker`.
+/// `host_rule_check(index)` (roadmap V3, decision 6): runs the guest's
+/// rule check `index` as a nested call with its own [`RULE_CHECK_FUEL`]
+/// budget, so a check that traps or loops cannot abort the tick that asked
+/// for it. Returns [`RULE_HOLDS`] or [`RULE_VIOLATED`]; on a trap (aux 1),
+/// fuel exhaustion (aux 2) or a result other than 0 or 1, or the wrong
+/// signature (aux 3), logs a rule_failure through the guest's
+/// `vcil_record_event` and returns [`RULE_FAILED`]. INVALID_ARGUMENT for an
+/// index with no rule; RESOURCE_UNAVAILABLE when a failure cannot be logged.
+fn rule_check(caller: &mut Caller<'_, HostState>, index: i32) -> i32 {
+    let st = caller.data();
+    if let Err(s) = st.world.gate(&st.capabilities, Family::Core) {
+        return s;
+    }
+    let Some(name) = st.world.rule(index).map(str::to_owned) else {
+        return INVALID_ARGUMENT;
+    };
+    let Some(check) = caller.get_export(&name).and_then(Extern::into_func) else {
+        return INVALID_ARGUMENT;
+    };
+    // The check's budget comes out of the run's fuel, never on top of it.
+    let remaining = caller.get_fuel().ok();
+    let budget = remaining.map(|r| r.min(RULE_CHECK_FUEL));
+    if let Some(b) = budget {
+        if caller.set_fuel(b).is_err() {
+            return INTERNAL_ERROR;
+        }
+    }
+    let result = check
+        .typed::<(), i32>(&*caller)
+        .map_err(|_| 3)
+        .and_then(|f| {
+            f.call(&mut *caller, ()).map_err(|e| {
+                if e.downcast_ref::<Trap>() == Some(&Trap::OutOfFuel) {
+                    2
+                } else {
+                    1
+                }
+            })
+        });
+    if let (Some(r), Some(b)) = (remaining, budget) {
+        let used = b - caller.get_fuel().unwrap_or(0);
+        if caller.set_fuel(r - used).is_err() {
+            return INTERNAL_ERROR;
+        }
+    }
+    let aux = match result {
+        Ok(RULE_HOLDS) => return RULE_HOLDS,
+        Ok(RULE_VIOLATED) => return RULE_VIOLATED,
+        Ok(_) => 3,
+        Err(aux) => aux,
+    };
+    let Some(record) = caller
+        .get_export("vcil_record_event")
+        .and_then(Extern::into_func)
+    else {
+        return RESOURCE_UNAVAILABLE;
+    };
+    let args = (i32::from(EVENT_RULE_FAILURE), aux, index, 0, 0, 0);
+    match record
+        .typed::<(i32, i32, i32, i32, i32, i32), i32>(&*caller)
+        .and_then(|f| f.call(&mut *caller, args))
+    {
+        Ok(SUCCESS) => RULE_FAILED,
+        Ok(s) if s < 0 => s,
+        _ => INTERNAL_ERROR,
+    }
+}
+
+/// Adds all 17 `vudo_world_v1` functions to `linker`.
 ///
 /// # Errors
 ///
@@ -66,6 +137,11 @@ pub fn add_to_linker(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
                 w.op_capability_query(caps, g, np, nl, v, rp, rl)
             })
         },
+    )?;
+    linker.func_wrap(
+        MODULE,
+        "host_rule_check",
+        |mut c: Caller<'_, HostState>, index: i32| -> i32 { rule_check(&mut c, index) },
     )?;
     linker.func_wrap(
         MODULE,

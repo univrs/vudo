@@ -312,7 +312,7 @@ async function a01(out, guests, fx) {
   const it = new Item(1, out);
   const { config, clock } = fixtureConfig(fx);
   const run = await Run.create(guests.guest, new CapabilityPolicy('granted'), config, clock);
-  it.eq('a01_all_16_imports_link_and_call', [FUNCTIONS.length, run.call('host_pointer_lock', [1]), run.host.pointerLocked], [16, 0, true]);
+  it.eq('a01_all_17_imports_link_and_call', [FUNCTIONS.length, run.call('host_pointer_lock', [1]), run.host.pointerLocked], [17, 0, true]);
   run.dispose();
   for (const f of FUNCTIONS) {
     const host = new WorldHost(new CapabilityPolicy('granted'), defaultConfig());
@@ -339,14 +339,14 @@ function a02(out, abi) {
   const it = new Item(2, out);
   const w = abi.world_v1;
   const registered = FUNCTIONS.map((f) => ({ name: f.name, params: [...f.params], result: f.result }));
-  it.eq('a02_registered_count', registered.length, 16);
+  it.eq('a02_registered_count', registered.length, 17);
   it.eq('a02_diff_against_abi_empty', diffAgainstAbi(registered, w.functions), []);
   const changed = structuredClone(registered); changed[0].params.push('i32');
   const missing = registered.slice(0, -1);
   const extra = [...registered, { name: 'host_frame_reset', params: [], result: 'i32' }];
   it.eq('a02_diff_catches_changed_missing_extra',
     [diffAgainstAbi(changed, w.functions).length, diffAgainstAbi(missing, w.functions).length,
-      diffAgainstAbi(extra, w.functions).length, diffAgainstAbi([], w.functions).length], [1, 1, 1, 16]);
+      diffAgainstAbi(extra, w.functions).length, diffAgainstAbi([], w.functions).length], [1, 1, 1, 17]);
   it.eq('a02_function_order_matches_toml', FUNCTIONS.map((f) => [f.name, f.family]), w.functions.map((/** @type {any} */ f) => [f.name, f.family]));
   it.eq('a02_module_status_count', [w.module, w.status, w.count === w.functions.length], [MODULE, 'proposed', true]);
   it.eq('a02_status_codes', w.status_codes.map((/** @type {any} */ s) => [s.code, s.name]), Object.entries(STATUS).map(([k, v]) => [v, k]));
@@ -765,6 +765,36 @@ async function a10(out, guests, fx) {
 }
 
 /**
+ * Port of univrs-dol worlds/host/native/tests/rule_check.rs (RFC 0007,
+ * roadmap V3): the browser host returns what the native host returns from
+ * host_rule_check and records the same rule failures. The browser meters no
+ * fuel, like the native host, so it never records aux 2.
+ * @param {Check[]} out @param {Guests} guests @param {any} fx
+ */
+async function a09Rules(out, guests, fx) {
+  const it = new Item(9, out);
+  const { config, clock } = fixtureConfig(fx);
+  const open = (/** @type {string} */ name) => Run.create(guests[name], new CapabilityPolicy('granted'), config, clock);
+  const check = (/** @type {Run} */ run, /** @type {number} */ i) => /** @type {Function} */ (run.instance.exports.check)(i);
+  const recorded = (/** @type {Run} */ run) =>
+    Array.from({ length: run.u32(0) }, (_, n) => [0, 4, 8].map((o) => run.u32(64 + 12 * n + o) | 0));
+  let run = await open('rule_check');
+  it.eq('a09_rule_check_holds_and_violated_record_nothing', [check(run, 0), check(run, 1), recorded(run)], [1, 0, []]);
+  run.dispose();
+  run = await open('rule_check');
+  it.eq('a09_rule_check_trap_and_bad_value_are_recorded_failures',
+    [check(run, 2), check(run, 3), check(run, 0), recorded(run)], [2, 2, 1, [[0x8002, 1, 2], [0x8002, 3, 3]]]);
+  run.dispose();
+  run = await open('rule_check');
+  it.eq('a09_rule_check_unknown_index_is_invalid_argument',
+    [check(run, 4), check(run, -1), recorded(run)], [S.INVALID_ARGUMENT, S.INVALID_ARGUMENT, []]);
+  run.dispose();
+  run = await open('rule_check_nolog');
+  it.eq('a09_rule_check_unrecordable_failure_is_resource_unavailable', [check(run, 0)], [S.RESOURCE_UNAVAILABLE]);
+  run.dispose();
+}
+
+/**
  * Runs everything.
  * @param {{fixtures:any, abi:any, guests:Guests, onProgress?: (done:number, total:number) => void}} input
  * @returns {Promise<{fixtures:{id:string,item:number,ok:boolean,error:string|null}[], checks:Check[]}>}
@@ -794,6 +824,7 @@ export async function runAll({ fixtures, abi, guests, onProgress }) {
   await guard(8, () => a08(checks, guests, fixtures));
   await guard(9, () => a09(checks, fixtures, results));
   await guard(9, () => a09Extra(checks, guests, fixtures));
+  await guard(9, () => a09Rules(checks, guests, fixtures));
   await guard(10, () => a10(checks, guests, fixtures));
   checks.sort((x, y) => x.item - y.item);
   return { fixtures: results, checks };
