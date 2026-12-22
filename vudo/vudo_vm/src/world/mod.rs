@@ -43,6 +43,25 @@ pub use host::{
 /// Import module name.
 pub const MODULE: &str = "vudo_world_v1";
 
+/// Fuel each `host_rule_check` call gives one rule check (roadmap V3). An
+/// ABI constant, so every host stops a looping check at the same point and
+/// records the same rule_failure; the fuel it uses counts toward the run.
+pub const RULE_CHECK_FUEL: u64 = 10_000_000;
+
+/// Export-name prefix of a world's rule checks, `() -> i32` each. Their
+/// rule index is their position in byte order of the full export names.
+pub const RULE_EXPORT_PREFIX: &str = "dol_rule.";
+
+/// `host_rule_check` result: the rule holds.
+pub const RULE_HOLDS: i32 = 1;
+/// `host_rule_check` result: the rule is violated; the world logs the
+/// rule_violation itself, with the rule index as its subject.
+pub const RULE_VIOLATED: i32 = 0;
+/// `host_rule_check` result: the check trapped, ran out of
+/// [`RULE_CHECK_FUEL`] or returned neither 0 nor 1, and the VM has already
+/// logged the rule_failure; the world logs nothing and keeps running.
+pub const RULE_FAILED: i32 = 2;
+
 /// ABI maxima and async constants from `[world_v1.limits]` and
 /// `[world_v1.async]`. Checked against the TOML by
 /// `tests/world_abi_signatures.rs`.

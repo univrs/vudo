@@ -214,6 +214,7 @@ pub struct WorldHost {
     assets: HashMap<[u8; 32], AssetSource>,
     requests: HandleTable<AssetRequest>,
     worlds: HashMap<[u8; 32], Vec<u8>>,
+    rules: Vec<String>,
 }
 
 impl WorldHost {
@@ -236,10 +237,27 @@ impl WorldHost {
             packets: Vec::new(),
             assets: HashMap::new(),
             worlds: HashMap::new(),
+            rules: Vec::new(),
         }
     }
 
     // ----- embedder API --------------------------------------------------
+
+    /// Sets the guest's rule-check exports (V3), sorted by byte order so a
+    /// rule's index is the same on every host. The sandbox calls this when
+    /// it instantiates the module.
+    pub fn set_rules(&mut self, mut rules: Vec<String>) {
+        rules.sort_unstable();
+        self.rules = rules;
+    }
+
+    /// The export name of rule `index`, for `host_rule_check`.
+    pub fn rule(&self, index: i32) -> Option<&str> {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| self.rules.get(i))
+            .map(String::as_str)
+    }
 
     /// This instance's identity in the host-wide handle tables.
     pub fn instance_id(&self) -> InstanceId {

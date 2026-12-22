@@ -710,6 +710,15 @@ impl Sandbox {
                 SandboxError::RuntimeError(format!("Failed to instantiate module: {}", e))
             })?;
 
+        // V3: the guest's rule checks, by the export names DOL gives them.
+        let rules = module
+            .exports()
+            .map(|e| e.name())
+            .filter(|n| n.starts_with(crate::world::RULE_EXPORT_PREFIX))
+            .map(str::to_owned)
+            .collect();
+        self.store.data_mut().world.set_rules(rules);
+
         self.instance = Some(instance);
         Ok(instance)
     }
