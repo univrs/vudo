@@ -121,6 +121,41 @@ export const BAD_IMPORTS = Object.freeze({
  * @param {{name:string, params:string[], result:string}[]} functions
  * @returns {Record<string, string>}
  */
+/**
+ * Rule-check guests (RFC 0007, roadmap V3), verbatim from univrs-dol
+ * worlds/host/native/tests/rule_check.rs: rules sorted by export name are
+ * 0 a.holds, 1 b.violated, 2 c.traps, 3 d.bad_value. `vcil_record_event`
+ * writes (kind, aux, subject) of each call to 64 + 12n and counts calls at
+ * 0; `check(i)` returns host_rule_check(i). The nolog guest has no recorder.
+ */
+const RULE_CHECK_WATS = Object.freeze({
+  rule_check: `(module
+  (import "vudo_world_v1" "host_rule_check" (func $check (param i32) (result i32)))
+  (memory (export "memory") 1)
+  (func (export "dol_rule.d.bad_value") (result i32) i32.const 7)
+  (func (export "dol_rule.b.violated") (result i32) i32.const 0)
+  (func (export "dol_rule.a.holds") (result i32) i32.const 1)
+  (func (export "dol_rule.c.traps") (result i32) unreachable)
+  (func (export "not_a_rule") (result i32) i32.const 1)
+  (func (export "vcil_record_event")
+        (param $k i32) (param $a i32) (param $s i32) (param i32 i32 i32) (result i32)
+    (local $at i32)
+    (local.set $at (i32.add (i32.const 64) (i32.mul (i32.load (i32.const 0)) (i32.const 12))))
+    (i32.store (local.get $at) (local.get $k))
+    (i32.store offset=4 (local.get $at) (local.get $a))
+    (i32.store offset=8 (local.get $at) (local.get $s))
+    (i32.store (i32.const 0) (i32.add (i32.load (i32.const 0)) (i32.const 1)))
+    i32.const 0)
+  (func (export "check") (param i32) (result i32) (call $check (local.get 0))))
+`,
+  rule_check_nolog: `(module
+  (import "vudo_world_v1" "host_rule_check" (func $check (param i32) (result i32)))
+  (memory (export "memory") 1)
+  (func (export "dol_rule.traps") (result i32) unreachable)
+  (func (export "check") (param i32) (result i32) (call $check (local.get 0))))
+`,
+});
+
 export function allGuestWats(functions) {
   /** @type {Record<string, string>} */
   const g = {
@@ -132,5 +167,6 @@ export function allGuestWats(functions) {
     g[`single_${f.name}`] = `(module (import "vudo_world_v1" "${f.name}" (func ${paramClause(f.params)}(result ${f.result}))))`;
   }
   for (const [k, imp] of Object.entries(BAD_IMPORTS)) g[`bad_${k}`] = `(module ${imp})`;
+  Object.assign(g, RULE_CHECK_WATS);
   return g;
 }

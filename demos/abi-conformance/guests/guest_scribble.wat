@@ -1,5 +1,6 @@
 (module
   (import "vudo_world_v1" "host_capability_query" (func $host_capability_query (param i32 i32 i32 i32 i32) (result i32)))
+  (import "vudo_world_v1" "host_rule_check" (func $host_rule_check (param i32) (result i32)))
   (import "vudo_world_v1" "host_time_monotonic_us" (func $host_time_monotonic_us (result i64)))
   (import "vudo_world_v1" "host_input_poll" (func $host_input_poll (param i32 i32 i32 i32) (result i32)))
   (import "vudo_world_v1" "host_pointer_lock" (func $host_pointer_lock (param i32) (result i32)))
@@ -17,6 +18,7 @@
   (import "vudo_world_v1" "host_crypto_verify" (func $host_crypto_verify (param i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 2)
   (func (export "call_host_capability_query") (param i32 i32 i32 i32 i32) (result i32) local.get 0 local.get 1 local.get 2 local.get 3 local.get 4 call $host_capability_query)
+  (func (export "call_host_rule_check") (param i32) (result i32) local.get 0 call $host_rule_check)
   (func (export "call_host_time_monotonic_us") (result i64) call $host_time_monotonic_us)
   (func (export "call_host_input_poll") (param i32 i32 i32 i32) (result i32) local.get 0 local.get 1 local.get 2 local.get 3 call $host_input_poll)
   (func (export "call_host_pointer_lock") (param i32) (result i32) local.get 0 call $host_pointer_lock)
