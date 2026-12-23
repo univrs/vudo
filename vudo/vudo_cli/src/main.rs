@@ -54,6 +54,9 @@ enum Commands {
     /// Execute a Spirit locally in the sandbox
     Run(RunArgs),
 
+    /// Verify a signed run record and replay it (roadmap V5)
+    Replay(commands::replay::ReplayArgs),
+
     /// Run Spirit tests
     Test(TestArgs),
 
@@ -142,6 +145,7 @@ async fn main() -> Result<()> {
         Commands::New(args) => commands::new::execute(args, &config).await,
         Commands::Build(args) => commands::build::execute(args, &config).await,
         Commands::Run(args) => commands::run::execute(args, &config).await,
+        Commands::Replay(args) => commands::replay::execute(args, &config).await,
         Commands::Test(args) => commands::test::execute(args, &config).await,
         Commands::Serve(args) => commands::serve::execute(args, &config).await,
         Commands::Pack(args) => commands::pack::execute(args, &config).await,

@@ -16,6 +16,7 @@ pub mod new;
 pub mod pack;
 pub mod publish;
 pub mod remote;
+pub mod replay;
 pub mod run;
 pub mod search;
 pub mod serve;
