@@ -28,6 +28,7 @@ pub mod guest;
 pub mod handles;
 pub mod host;
 pub mod linker;
+pub mod record;
 pub mod records;
 pub mod status;
 
