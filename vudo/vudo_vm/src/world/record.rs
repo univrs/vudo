@@ -13,6 +13,11 @@
 //! published core can never gain a field, so every field the roadmap names
 //! is present from schema 1, empty or `unspecified` until its step lands
 //! (observable units with L7, `checked_by` results with C2 and C3).
+//!
+//! The one exception is [`RunCore::fork`] (roadmap V6): a branch of a run
+//! names the parent core, tick and state hash it left from. The field is
+//! left out of the canonical JSON when it is empty, so a core that is not a
+//! fork serializes, and hashes, exactly as before V6.
 
 use std::collections::BTreeMap;
 
@@ -20,7 +25,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::driver::{DriverConfig, DriverError, Outcome, WorldDriver};
+use super::driver::{DriverConfig, DriverError, Outcome, WorldDriver, EVENT_BIT, VCIL_HEADER};
 use super::MODULE;
 
 /// The core's schema tag. A new tag is a new schema; old cores keep theirs.
@@ -119,6 +124,31 @@ pub struct CheckResult {
     pub result: String,
 }
 
+/// Where a branch leaves its parent run (roadmap V6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForkPoint {
+    /// The parent core's content address, lowercase hex.
+    pub parent_core_sha256: String,
+    /// The parent checkpoint tick the branch starts from.
+    pub tick: u64,
+    /// The parent's state hash at that tick, lowercase hex.
+    pub state_hash: String,
+    /// The branch id the host gave the fork.
+    pub branch: String,
+}
+
+/// What a host supplies to fork a run.
+#[derive(Debug, Clone)]
+pub struct ForkSpec {
+    /// A tick the parent checkpointed. The fork replays the parent to here.
+    pub at_tick: u64,
+    /// The branch's own VCIL input records (32 bytes each), every one after
+    /// `at_tick`, in tick order. Event records are the world's to make.
+    pub tail: Vec<u8>,
+    pub branch: String,
+}
+
 /// The hashed core of a run record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -146,6 +176,10 @@ pub struct RunCore {
     pub events: Vec<RecordedEvent>,
     pub observables: Vec<Observable>,
     pub checked_by: Vec<CheckResult>,
+    /// Set only on a branch of another run (V6); absent from the JSON
+    /// otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fork: Option<ForkPoint>,
 }
 
 /// What a host supplies to record a run.
@@ -230,6 +264,7 @@ impl RunCore {
                 .collect(),
             observables: Vec::new(),
             checked_by: Vec::new(),
+            fork: None,
         })
     }
 
@@ -266,6 +301,34 @@ pub fn replay_record(
     config: DriverConfig,
     running_vm_commit: &str,
 ) -> Result<Outcome, RecordError> {
+    check_runnable(wasm, core, running_vm_commit)?;
+    let log = unhex(&core.vcil_log)?;
+    let mut expected: BTreeMap<u64, &str> = core
+        .checkpoints
+        .iter()
+        .map(|c| (c.tick, c.state_hash.as_str()))
+        .collect();
+    // A branch also replays to the hash it says it left its parent at.
+    if let Some(f) = &core.fork {
+        match expected.get(&f.tick) {
+            Some(h) if *h != f.state_hash => {
+                return Err(RecordError::Checkpoint {
+                    tick: f.tick,
+                    recorded: f.state_hash.clone(),
+                    actual: (*h).to_string(),
+                })
+            }
+            _ => {
+                expected.insert(f.tick, f.state_hash.as_str());
+            }
+        }
+    }
+    replay_checked(wasm, core, &log, &expected, config)
+}
+
+/// Refuses a record from another VM commit, module or ABI before anything
+/// is instantiated.
+fn check_runnable(wasm: &[u8], core: &RunCore, running_vm_commit: &str) -> Result<(), RecordError> {
     if core.vm_commit != running_vm_commit {
         return Err(RecordError::VmMismatch {
             recorded: core.vm_commit.clone(),
@@ -286,16 +349,22 @@ pub fn replay_record(
             running: format!("{} {}", abi.module, abi.toml_sha256),
         });
     }
-    let log = unhex(&core.vcil_log)?;
-    let expected: BTreeMap<u64, &str> = core
-        .checkpoints
-        .iter()
-        .map(|c| (c.tick, c.state_hash.as_str()))
-        .collect();
+    Ok(())
+}
+
+/// Replays `log`, checking the state hash at every tick in `expected` and
+/// then the events.
+fn replay_checked(
+    wasm: &[u8],
+    core: &RunCore,
+    log: &[u8],
+    expected: &BTreeMap<u64, &str>,
+    config: DriverConfig,
+) -> Result<Outcome, RecordError> {
     let mut seen = 0usize;
     let mut mismatch = None;
     let mut driver = WorldDriver::new(wasm, config)?;
-    let result = driver.replay_vcil_each(&log, |d, tick| {
+    let result = driver.replay_vcil_each(log, |d, tick| {
         if let Some(want) = expected.get(&tick) {
             seen += 1;
             let got = hex(&d.state_hash()?);
@@ -317,10 +386,9 @@ pub fn replay_record(
     }
     let out = result?;
     if seen != expected.len() {
-        let missed = core
-            .checkpoints
-            .iter()
-            .map(|c| c.tick)
+        let missed = expected
+            .keys()
+            .copied()
             .find(|t| *t > out.tick.unwrap_or(0))
             .unwrap_or(0);
         return Err(RecordError::Checkpoint {
@@ -344,6 +412,186 @@ pub fn replay_record(
         return Err(RecordError::Events);
     }
     Ok(out)
+}
+
+/// Forks a recorded run (roadmap V6): replays the parent's VCIL log to
+/// `spec.at_tick`, where the state hash must equal the parent's checkpoint,
+/// then runs `spec.tail` on branch `spec.branch`. The child is recorded like
+/// any run (its own log is replayed and checkpointed) and names its parent.
+pub fn fork_run(
+    wasm: &[u8],
+    parent: &RunCore,
+    spec: &ForkSpec,
+    inputs: &RunInputs,
+    config: DriverConfig,
+    running_vm_commit: &str,
+) -> Result<RunCore, RecordError> {
+    check_runnable(wasm, parent, running_vm_commit)?;
+    let at = spec.at_tick;
+    let Some(start) = parent.checkpoints.iter().find(|c| c.tick == at) else {
+        return Err(RecordError::Invalid(format!(
+            "tick {at} is not one of the parent's checkpoints"
+        )));
+    };
+    if spec.tail.is_empty() || !spec.tail.len().is_multiple_of(VCIL_RECORD) {
+        return Err(RecordError::Invalid(
+            "the tail must be whole 32-byte VCIL records".into(),
+        ));
+    }
+    let mut last = at;
+    for r in spec.tail.as_chunks::<VCIL_RECORD>().0 {
+        let (tick, kind) = (record_tick(r), record_kind(r));
+        if tick <= at || tick < last {
+            return Err(RecordError::Invalid(format!(
+                "tail record at tick {tick}: the tail starts after tick {at}, in tick order"
+            )));
+        }
+        if kind & EVENT_BIT != 0 {
+            return Err(RecordError::Invalid(format!(
+                "tail record at tick {tick} is an event; a tail holds inputs only"
+            )));
+        }
+        last = tick;
+    }
+    let parent_log = unhex(&parent.vcil_log)?;
+    let (header, records) = split_log(&parent_log)?;
+    let mut draft = header.to_vec();
+    draft.extend(records.iter().filter(|r| record_tick(*r) <= at).flatten());
+    draft.extend_from_slice(&spec.tail);
+    set_record_count(&mut draft);
+    let mut at_hash = None;
+    let mut driver = WorldDriver::new(wasm, config.clone())?;
+    let out = driver.replay_vcil_unchecked_each(&draft, |d, tick| {
+        if tick == at {
+            at_hash = Some(hex(&d.state_hash()?));
+        }
+        Ok(())
+    })?;
+    if at_hash.as_deref() != Some(start.state_hash.as_str()) {
+        return Err(RecordError::Checkpoint {
+            tick: at,
+            recorded: start.state_hash.clone(),
+            actual: at_hash.unwrap_or_else(|| "never reached".into()),
+        });
+    }
+    let Some(child_log) = driver.input_log()? else {
+        return Err(RecordError::Replay(DriverError::Input(
+            "world has no input log to record a branch from".into(),
+        )));
+    };
+    let mut core = RunCore::from_run(wasm, &child_log, &out, inputs, config)?;
+    core.fork = Some(ForkPoint {
+        parent_core_sha256: hex(&parent.content_hash()),
+        tick: at,
+        state_hash: start.state_hash.clone(),
+        branch: spec.branch.clone(),
+    });
+    Ok(core)
+}
+
+/// Checks a branch against its parent without running anything: the
+/// parent's address, its checkpoint at the fork tick, and a shared past
+/// (every VCIL record up to the fork tick) that is the parent's own.
+pub fn verify_fork(child: &RunCore, parent: &RunCore) -> Result<(), RecordError> {
+    let Some(f) = &child.fork else {
+        return Err(RecordError::Invalid("the core is not a fork".into()));
+    };
+    let address = hex(&parent.content_hash());
+    if f.parent_core_sha256 != address {
+        return Err(RecordError::Invalid(format!(
+            "fork names parent {}, this parent is {address}",
+            f.parent_core_sha256
+        )));
+    }
+    if (&child.module_sha256, &child.abi) != (&parent.module_sha256, &parent.abi) {
+        return Err(RecordError::Invalid(
+            "a branch runs its parent's module and ABI".into(),
+        ));
+    }
+    match parent.checkpoints.iter().find(|c| c.tick == f.tick) {
+        Some(c) if c.state_hash == f.state_hash => {}
+        _ => {
+            return Err(RecordError::Checkpoint {
+                tick: f.tick,
+                recorded: f.state_hash.clone(),
+                actual: "not the parent's checkpoint".into(),
+            })
+        }
+    }
+    let past = |core: &RunCore| -> Result<Vec<u8>, RecordError> {
+        let log = unhex(&core.vcil_log)?;
+        let (_, records) = split_log(&log)?;
+        Ok(records
+            .iter()
+            .filter(|r| record_tick(*r) <= f.tick)
+            .flatten()
+            .copied()
+            .collect())
+    };
+    if past(child)? != past(parent)? {
+        return Err(RecordError::Invalid(format!(
+            "the branch's log up to tick {} is not its parent's",
+            f.tick
+        )));
+    }
+    let shared = |core: &RunCore| -> Vec<Checkpoint> {
+        core.checkpoints
+            .iter()
+            .filter(|c| c.tick <= f.tick)
+            .cloned()
+            .collect()
+    };
+    if shared(child) != shared(parent) {
+        return Err(RecordError::Invalid(format!(
+            "the branch's checkpoints up to tick {} are not its parent's",
+            f.tick
+        )));
+    }
+    Ok(())
+}
+
+/// The first checkpoint tick both runs recorded with different state
+/// hashes: where two branches of one run part.
+pub fn first_divergence(a: &RunCore, b: &RunCore) -> Option<u64> {
+    let theirs: BTreeMap<u64, &str> = b
+        .checkpoints
+        .iter()
+        .map(|c| (c.tick, c.state_hash.as_str()))
+        .collect();
+    a.checkpoints
+        .iter()
+        .find(|c| theirs.get(&c.tick).is_some_and(|h| *h != c.state_hash))
+        .map(|c| c.tick)
+}
+
+const VCIL_RECORD: usize = 32;
+
+fn record_tick(r: &[u8]) -> u64 {
+    u64::from_le_bytes(r[0..8].try_into().expect("8 bytes"))
+}
+
+fn record_kind(r: &[u8]) -> u16 {
+    u16::from_le_bytes([r[8], r[9]])
+}
+
+/// A VCIL log's header and its 32-byte records.
+fn split_log(log: &[u8]) -> Result<(&[u8], &[[u8; VCIL_RECORD]]), RecordError> {
+    if log.len() < VCIL_HEADER
+        || &log[0..4] != b"VCIL"
+        || !(log.len() - VCIL_HEADER).is_multiple_of(VCIL_RECORD)
+    {
+        return Err(RecordError::Invalid("malformed VCIL log".into()));
+    }
+    Ok((
+        &log[..VCIL_HEADER],
+        log[VCIL_HEADER..].as_chunks::<VCIL_RECORD>().0,
+    ))
+}
+
+/// Writes the record count (header bytes 8..12) for the records present.
+fn set_record_count(log: &mut [u8]) {
+    let count = ((log.len() - VCIL_HEADER) / VCIL_RECORD) as u32;
+    log[8..12].copy_from_slice(&count.to_le_bytes());
 }
 
 /// A replayer's statement that it reproduced the core on a VM commit.

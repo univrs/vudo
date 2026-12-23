@@ -772,6 +772,27 @@ impl WorldDriver {
     pub fn replay_vcil_each(
         &mut self,
         log: &[u8],
+        after_tick: impl FnMut(&mut Self, u64) -> Result<(), DriverError>,
+    ) -> Result<Outcome, DriverError> {
+        self.replay_log(log, true, after_tick)
+    }
+
+    /// [`WorldDriver::replay_vcil_each`] without comparing the log's events
+    /// to the replay's: for a fork's draft log (roadmap V6), whose events
+    /// after the fork point are not known until it runs. The guest's own log
+    /// ([`WorldDriver::input_log`]) then holds the events it produced.
+    pub fn replay_vcil_unchecked_each(
+        &mut self,
+        log: &[u8],
+        after_tick: impl FnMut(&mut Self, u64) -> Result<(), DriverError>,
+    ) -> Result<Outcome, DriverError> {
+        self.replay_log(log, false, after_tick)
+    }
+
+    fn replay_log(
+        &mut self,
+        log: &[u8],
+        check_events: bool,
         mut after_tick: impl FnMut(&mut Self, u64) -> Result<(), DriverError>,
     ) -> Result<Outcome, DriverError> {
         let last = vcil_last_tick(log)?;
@@ -806,7 +827,9 @@ impl WorldDriver {
             after_tick(self, now)?;
         }
         let out = self.outcome()?;
-        compare_events(&vcil_events(log)?, &out.events)?;
+        if check_events {
+            compare_events(&vcil_events(log)?, &out.events)?;
+        }
         Ok(out)
     }
 
