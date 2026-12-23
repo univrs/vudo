@@ -59,12 +59,12 @@ gene SandboxError {
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene ResourceLimits {
-    has memory_bytes: UInt64
-    has cpu_quota: Float64
-    has max_fuel: UInt64
-    has max_duration: Duration
-    has max_table_elements: UInt32
-    has max_instances: UInt32
+    memory_bytes: UInt64
+    cpu_quota: Float64
+    max_fuel: UInt64
+    max_duration: Duration
+    max_table_elements: UInt32
+    max_instances: UInt32
 
     constraint bounded {
         this.memory_bytes <= 1073741824  // 1 GB max
@@ -92,16 +92,16 @@ gene ResourceLimits {
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene Sandbox {
-    has id: UInt64
-    has owner: PublicKey
-    has wasm_module: Bytes
-    has limits: ResourceLimits
-    has capabilities: List<CapabilityGrant>
-    has state: SandboxState
-    has created_at: Timestamp
-    has last_executed: Option<Timestamp>
-    has fuel_consumed: UInt64
-    has memory_peak: UInt64
+    id: UInt64
+    owner: PublicKey
+    wasm_module: Bytes
+    limits: ResourceLimits
+    capabilities: List<CapabilityGrant>
+    state: SandboxState
+    created_at: Timestamp
+    last_executed: Option<Timestamp>
+    fuel_consumed: UInt64
+    memory_peak: UInt64
 
     constraint valid_module {
         this.wasm_module.length > 0
@@ -145,13 +145,13 @@ gene Sandbox {
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene SandboxMetrics {
-    has sandbox_id: UInt64
-    has execution_count: UInt64
-    has total_fuel_consumed: UInt64
-    has total_duration: Duration
-    has peak_memory: UInt64
-    has trap_count: UInt64
-    has last_updated: Timestamp
+    sandbox_id: UInt64
+    execution_count: UInt64
+    total_fuel_consumed: UInt64
+    total_duration: Duration
+    peak_memory: UInt64
+    trap_count: UInt64
+    last_updated: Timestamp
 
     exegesis {
         Aggregate metrics for sandbox performance analysis.

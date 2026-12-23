@@ -9,12 +9,12 @@ module eroei @ 0.1.0
 // Distribution=9, Computation=10, Network=11
 
 gene EnergyComponent {
-    has name_id: i64
-    has component_type: i64
-    has energy_output_kwh_year: f64
-    has energy_input_kwh_year: f64
-    has embodied_energy_kwh: f64
-    has lifespan_years: f64
+    name_id: i64
+    component_type: i64
+    energy_output_kwh_year: f64
+    energy_input_kwh_year: f64
+    embodied_energy_kwh: f64
+    lifespan_years: f64
 
     constraint positive_lifespan {
         lifespan_years > 0.0
@@ -40,9 +40,9 @@ gene EnergyComponent {
 
 // Energy system aggregator
 gene EnergySystemMetrics {
-    has total_output_kwh: f64
-    has total_input_kwh: f64
-    has component_count: i64
+    total_output_kwh: f64
+    total_input_kwh: f64
+    component_count: i64
 
     fun system_eroei() -> f64 {
         if total_input_kwh <= 0.0 {

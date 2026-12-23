@@ -22,12 +22,12 @@ use vudo.vm.capability.CapabilityRequest
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene ExecutionResult {
-    has success: Bool
-    has return_value: Option<Bytes>
-    has fuel_consumed: UInt64
-    has duration: Duration
-    has memory_used: UInt64
-    has error: Option<SandboxError>
+    success: Bool
+    return_value: Option<Bytes>
+    fuel_consumed: UInt64
+    duration: Duration
+    memory_used: UInt64
+    error: Option<SandboxError>
 
     exegesis {
         ExecutionResult captures the outcome of a sandbox execution.
@@ -43,9 +43,9 @@ gene ExecutionResult {
 }
 
 gene HostCallResult {
-    has success: Bool
-    has return_value: Option<Bytes>
-    has error: Option<String>
+    success: Bool
+    return_value: Option<Bytes>
+    error: Option<String>
 
     exegesis {
         HostCallResult captures the outcome of a host function call from WASM.
@@ -230,13 +230,13 @@ trait Snapshot {
 }
 
 gene SandboxSnapshot {
-    has sandbox_id: UInt64
-    has timestamp: Timestamp
-    has memory: Bytes
-    has globals: Map<String, Bytes>
-    has capabilities: CapabilitySet
-    has fuel_remaining: UInt64
-    has checksum: Hash
+    sandbox_id: UInt64
+    timestamp: Timestamp
+    memory: Bytes
+    globals: Map<String, Bytes>
+    capabilities: CapabilitySet
+    fuel_remaining: UInt64
+    checksum: Hash
 
     constraint valid_checksum {
         this.checksum == hash(this.memory, this.globals, this.fuel_remaining)
@@ -245,18 +245,18 @@ gene SandboxSnapshot {
 }
 
 gene SnapshotDiff {
-    has memory_changed: List<MemoryRegion>
-    has globals_changed: Map<String, Tuple<Bytes, Bytes>>
-    has fuel_delta: Int64
+    memory_changed: List<MemoryRegion>
+    globals_changed: Map<String, Tuple<Bytes, Bytes>>
+    fuel_delta: Int64
 
     exegesis { Some documentation here. }
 }
 
 gene MemoryRegion {
-    has offset: UInt64
-    has length: UInt64
-    has old_value: Bytes
-    has new_value: Bytes
+    offset: UInt64
+    length: UInt64
+    old_value: Bytes
+    new_value: Bytes
 
     exegesis { Some documentation here. }
 }
@@ -266,10 +266,10 @@ gene MemoryRegion {
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene VmEvent {
-    has sandbox_id: UInt64
-    has event_type: VmEventType
-    has timestamp: Timestamp
-    has details: Map<String, String>
+    sandbox_id: UInt64
+    event_type: VmEventType
+    timestamp: Timestamp
+    details: Map<String, String>
 
     type VmEventType is enum {
         SandboxCreated,
