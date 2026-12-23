@@ -3,6 +3,7 @@
 use anyhow::{Context, Result};
 use clap::Args;
 use colored::*;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -13,6 +14,7 @@ use vudo_vm::sandbox::{ResourceLimits, Sandbox};
 use vudo_vm::world::driver::{
     DriverConfig, Outcome, WorldDriver, WorldModuleInfo, WorldScript, DEFAULT_FUEL_PER_CALL,
 };
+use vudo_vm::world::record::{RunCore, RunInputs, RunRecord};
 use vudo_vm::{CapabilityGrant, CapabilityScope, CapabilitySet, CapabilityType};
 use wasmtime::Val;
 
@@ -67,6 +69,18 @@ pub struct RunArgs {
     #[arg(long)]
     pub save_log: Option<PathBuf>,
 
+    /// World mode: write a signed run record here afterwards (roadmap V5)
+    #[arg(long)]
+    pub record: Option<PathBuf>,
+
+    /// World mode: ticks between the record's checkpoint state hashes
+    #[arg(long, default_value_t = 100, requires = "record")]
+    pub checkpoint_every: u64,
+
+    /// Key that signs the run record (default: the `vudo sign` key)
+    #[arg(long, requires = "record")]
+    pub key: Option<PathBuf>,
+
     /// Sandbox isolation level (strict, normal, permissive)
     #[arg(long, default_value = "normal")]
     pub sandbox: String,
@@ -80,7 +94,7 @@ pub struct RunArgs {
     pub args: Vec<String>,
 }
 
-pub async fn execute(args: RunArgs, _config: &VudoConfig) -> Result<()> {
+pub async fn execute(args: RunArgs, config: &VudoConfig) -> Result<()> {
     let spirit_path = args.spirit.clone().unwrap_or_else(|| {
         // Look for built Spirit in current directory
         PathBuf::from(".")
@@ -120,6 +134,7 @@ pub async fn execute(args: RunArgs, _config: &VudoConfig) -> Result<()> {
     if is_world_run(&args, manifest.as_ref(), &wasm_bytes) {
         return run_world(
             &args,
+            config,
             manifest.as_ref(),
             project.as_ref(),
             &wasm_file,
@@ -367,21 +382,7 @@ pub(crate) struct WorldRun<'a> {
 /// Drives one world session on a fresh [`WorldDriver`] (the shared
 /// driver, RFC 0004 §2.5) and returns the outcome and the driver.
 pub(crate) fn drive_world(r: &WorldRun<'_>) -> Result<(Outcome, WorldDriver)> {
-    let operator = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
-    let mut limits = ResourceLimits::default();
-    if let Some(m) = r.memory_bytes {
-        limits.memory_bytes = m;
-    }
-    let config = DriverConfig {
-        capabilities: signed_grants(&operator, r.capabilities),
-        limits,
-        fuel_per_call: Some(r.fuel_per_call),
-        fixed_hz: r.fixed_hz,
-        render: r.render,
-        owner: operator.verifying_key().to_bytes(),
-        ..DriverConfig::default()
-    };
-    let mut driver = WorldDriver::new(r.wasm, config)?;
+    let mut driver = WorldDriver::new(r.wasm, world_config(r))?;
     let outcome = match r.session {
         Session::Ticks(n) => driver.run_ticks(*n)?,
         Session::Frames(n) => driver.run_frames(*n)?,
@@ -397,11 +398,32 @@ pub(crate) fn drive_world(r: &WorldRun<'_>) -> Result<(Outcome, WorldDriver)> {
     Ok((outcome, driver))
 }
 
+/// The driver configuration for a world session: grants signed by a fresh
+/// local operator key, the session's limits, rate and render setting. A run
+/// record replays with the same configuration.
+pub(crate) fn world_config(r: &WorldRun<'_>) -> DriverConfig {
+    let operator = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+    let mut limits = ResourceLimits::default();
+    if let Some(m) = r.memory_bytes {
+        limits.memory_bytes = m;
+    }
+    DriverConfig {
+        capabilities: signed_grants(&operator, r.capabilities),
+        limits,
+        fuel_per_call: Some(r.fuel_per_call),
+        fixed_hz: r.fixed_hz,
+        render: r.render,
+        owner: operator.verifying_key().to_bytes(),
+        ..DriverConfig::default()
+    }
+}
+
 /// Default session when neither flags nor `vudo.toml [run]` name one.
 pub(crate) const DEFAULT_WORLD_TICKS: u64 = 600;
 
 fn run_world(
     args: &RunArgs,
+    config: &VudoConfig,
     manifest: Option<&spirit_runtime::Manifest>,
     project: Option<&Project>,
     wasm_file: &std::path::Path,
@@ -454,7 +476,7 @@ fn run_world(
         println!("  {} {:?}", "Capability:".cyan(), cap);
     }
 
-    let (outcome, mut driver) = drive_world(&WorldRun {
+    let world_run = WorldRun {
         wasm,
         capabilities: &capabilities,
         session: &session,
@@ -462,7 +484,8 @@ fn run_world(
         fuel_per_call,
         memory_bytes,
         fixed_hz,
-    })?;
+    };
+    let (outcome, mut driver) = drive_world(&world_run)?;
 
     if let Some(path) = &args.save_log {
         let log = driver
@@ -482,6 +505,44 @@ fn run_world(
     );
     println!("  {} {}", "Fuel used:".green(), outcome.fuel);
     println!("  {} {}", "State hash:".green(), outcome.state_hash_hex());
+
+    if let Some(path) = &args.record {
+        let log = driver
+            .input_log()?
+            .ok_or_else(|| anyhow::anyhow!("guest exports no VCIL log (input_log_ptr/len)"))?;
+        let parameters = BTreeMap::from([
+            ("fixed_hz".to_string(), fixed_hz.to_string()),
+            ("capabilities".to_string(), capability_names(&capabilities)),
+            ("fuel_per_call".to_string(), fuel_per_call.to_string()),
+            ("session".to_string(), session.describe()),
+        ]);
+        let inputs = RunInputs {
+            dol_source: None,
+            compiler: format!("dol {}", env!("VUDO_DOL_VERSION")),
+            vm_commit: env!("VUDO_VM_COMMIT").to_string(),
+            // Worlds compile their seed in; module_sha256 covers it.
+            seed: None,
+            parameters,
+            checkpoint_every: args.checkpoint_every,
+        };
+        let core = RunCore::from_run(wasm, &log, &outcome, &inputs, world_config(&world_run))
+            .context("recording the run")?;
+        let key_file = args
+            .key
+            .clone()
+            .unwrap_or_else(|| crate::commands::sign::default_key_path(config));
+        let key = crate::commands::sign::load_or_create_signing_key(&key_file)?;
+        let record = RunRecord::sign(core, &key, &host_node(), &now_rfc3339());
+        fs::write(path, serde_json::to_vec_pretty(&record)?)
+            .with_context(|| format!("writing {path:?}"))?;
+        println!(
+            "  {} {:?} ({} checkpoints, core {})",
+            "Run record:".cyan(),
+            path,
+            record.core.checkpoints.len(),
+            record.core_sha256
+        );
+    }
     println!("\n{} World session completed", "✓".green().bold());
     Ok(())
 }
@@ -578,5 +639,104 @@ fn format_val(v: &Val) -> String {
         Val::F32(x) => f32::from_bits(*x).to_string(),
         Val::F64(x) => f64::from_bits(*x).to_string(),
         other => format!("{:?}", other),
+    }
+}
+
+/// This host's name for the run record's envelope.
+pub(crate) fn host_node() -> String {
+    std::env::var("HOSTNAME")
+        .ok()
+        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .or_else(|| fs::read_to_string("/etc/hostname").ok())
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}
+
+/// The current UTC time as RFC 3339 (`2026-12-23T08:05:09Z`).
+pub(crate) fn now_rfc3339() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    rfc3339(secs)
+}
+
+/// Seconds since the Unix epoch as RFC 3339 UTC (days to civil date:
+/// Howard Hinnant's algorithm).
+fn rfc3339(secs: u64) -> String {
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3_600,
+        rem % 3_600 / 60,
+        rem % 60
+    )
+}
+
+#[cfg(test)]
+mod time_tests {
+    use super::rfc3339;
+
+    #[test]
+    fn rfc3339_formats_known_instants() {
+        assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
+        assert_eq!(rfc3339(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(rfc3339(1_798_013_109), "2026-12-23T08:05:09Z");
+        assert_eq!(rfc3339(4_107_542_399), "2100-02-28T23:59:59Z");
+    }
+}
+
+/// Capabilities as a sorted, comma-separated list of their serde names, for
+/// a run record's parameters ([`parse_capability_names`] reads it back).
+pub(crate) fn capability_names(caps: &[CapabilityType]) -> String {
+    let mut names: Vec<String> = caps
+        .iter()
+        .map(|c| {
+            serde_json::to_string(c)
+                .expect("unit variant")
+                .trim_matches('"')
+                .to_string()
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names.join(",")
+}
+
+/// The inverse of [`capability_names`].
+pub(crate) fn parse_capability_names(list: &str) -> Result<Vec<CapabilityType>> {
+    list.split(',')
+        .filter(|n| !n.is_empty())
+        .map(|n| {
+            serde_json::from_str(&format!("\"{n}\""))
+                .map_err(|_| anyhow::anyhow!("unknown capability {n:?} in run record"))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod capability_name_tests {
+    use super::*;
+
+    #[test]
+    fn capability_names_round_trip_sorted() {
+        let caps = WorldDriver::world_capabilities();
+        let list = capability_names(&caps);
+        let mut back = parse_capability_names(&list).unwrap();
+        let mut want = caps.clone();
+        back.sort_by_key(|c| format!("{c:?}"));
+        want.sort_by_key(|c| format!("{c:?}"));
+        assert_eq!(back, want);
+        assert!(parse_capability_names("NoSuchCapability").is_err());
     }
 }
