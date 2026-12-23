@@ -763,6 +763,17 @@ impl WorldDriver {
     /// until the committed tick reaches the log's last record. No clock,
     /// input or render is consumed.
     pub fn replay_vcil(&mut self, log: &[u8]) -> Result<Outcome, DriverError> {
+        self.replay_vcil_each(log, |_, _| Ok(()))
+    }
+
+    /// [`WorldDriver::replay_vcil`], calling `after_tick(driver, tick)` each
+    /// time the replay commits a tick (run records capture and check their
+    /// checkpoint hashes here). An error from `after_tick` stops the replay.
+    pub fn replay_vcil_each(
+        &mut self,
+        log: &[u8],
+        mut after_tick: impl FnMut(&mut Self, u64) -> Result<(), DriverError>,
+    ) -> Result<Outcome, DriverError> {
         let last = vcil_last_tick(log)?;
         for e in ["scratch_ptr", "set_replay", "world_tick", "tick"] {
             if !self.info.has(e) {
@@ -786,11 +797,13 @@ impl WorldDriver {
                 break;
             }
             self.tick()?;
-            if self.world_tick()?.unwrap_or(0) <= tick {
+            let now = self.world_tick()?.unwrap_or(0);
+            if now <= tick {
                 return Err(DriverError::Input(format!(
                     "replay stalled at tick {tick} (log ends at {last})"
                 )));
             }
+            after_tick(self, now)?;
         }
         let out = self.outcome()?;
         compare_events(&vcil_events(log)?, &out.events)?;
