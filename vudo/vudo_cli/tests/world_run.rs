@@ -177,6 +177,25 @@ fn new_world_template_scaffolds_a_world_project() {
         .contains("module spirit.cube @ 0.1.0"));
 }
 
+/// DOL fields are declared `name: T` (the `has` prefix is optional and no
+/// longer written, agreed 2026-12-23); new projects start in that style.
+#[test]
+fn new_world_template_declares_fields_without_has() {
+    let tmp = TempDir::new().unwrap();
+    let dol = fs::read_to_string(world_project(tmp.path()).join("world.dol")).unwrap();
+    let with_has: Vec<&str> = dol
+        .lines()
+        .filter(|l| {
+            let mut w = l.split_whitespace();
+            w.next() == Some("has") && w.next().is_some_and(|n| n.ends_with(':'))
+        })
+        .collect();
+    assert!(
+        with_has.is_empty(),
+        "fields still written with has: {with_has:#?}"
+    );
+}
+
 #[test]
 fn vudo_test_passes_template_goldens_and_run_uses_the_project() {
     let tmp = TempDir::new().unwrap();

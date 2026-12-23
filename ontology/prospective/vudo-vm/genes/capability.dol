@@ -80,15 +80,15 @@ gene CapabilityScope {
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene CapabilityGrant {
-    has id: UInt64
-    has capability: CapabilityType
-    has scope: CapabilityScope
-    has granter: PublicKey
-    has grantee: PublicKey
-    has granted_at: Timestamp
-    has expires_at: Option<Timestamp>
-    has revoked: Bool
-    has signature: Signature
+    id: UInt64
+    capability: CapabilityType
+    scope: CapabilityScope
+    granter: PublicKey
+    grantee: PublicKey
+    granted_at: Timestamp
+    expires_at: Option<Timestamp>
+    revoked: Bool
+    signature: Signature
 
     constraint valid_signature {
         verify(this.granter, this.signature, this.hash_for_signing())
@@ -136,13 +136,13 @@ gene RequestStatus {
 
 
 gene CapabilityRequest {
-    has id: UInt64
-    has sandbox_id: UInt64
-    has capability: CapabilityType
-    has scope: CapabilityScope
-    has reason: String
-    has requested_at: Timestamp
-    has status: RequestStatus
+    id: UInt64
+    sandbox_id: UInt64
+    capability: CapabilityType
+    scope: CapabilityScope
+    reason: String
+    requested_at: Timestamp
+    status: RequestStatus
 
     constraint valid_reason {
         this.reason.length > 0
@@ -167,8 +167,8 @@ gene CapabilityRequest {
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene CapabilityChain {
-    has root_grant: CapabilityGrant
-    has delegations: List<CapabilityGrant>
+    root_grant: CapabilityGrant
+    delegations: List<CapabilityGrant>
 
     constraint valid_chain {
         // Each delegation must be from previous grantee
@@ -202,7 +202,7 @@ gene CapabilityChain {
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene CapabilitySet {
-    has grants: Map<CapabilityType, List<CapabilityGrant>>
+    grants: Map<CapabilityType, List<CapabilityGrant>>
 
     fun has_capability(cap: CapabilityType, scope: CapabilityScope) -> Bool {
         match this.grants.get(cap) {

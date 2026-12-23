@@ -24,14 +24,14 @@ gene EntryStatus {
 }
 
 gene RegistryEntry {
-    has manifest: Manifest
-    has wasm_bytes: Bytes
-    has published_by: PublicKey
-    has published_at: Timestamp
-    has downloads: UInt64
-    has stars: UInt64
-    has reviews: List<Review>
-    has status: EntryStatus
+    manifest: Manifest
+    wasm_bytes: Bytes
+    published_by: PublicKey
+    published_at: Timestamp
+    downloads: UInt64
+    stars: UInt64
+    reviews: List<Review>
+    status: EntryStatus
 
     constraint valid_wasm {
         hash(this.wasm_bytes) == this.manifest.wasm_hash
@@ -55,11 +55,11 @@ gene RegistryEntry {
 }
 
 gene Review {
-    has reviewer: PublicKey
-    has rating: UInt8
-    has comment: String
-    has created_at: Timestamp
-    has helpful_votes: UInt64
+    reviewer: PublicKey
+    rating: UInt8
+    comment: String
+    created_at: Timestamp
+    helpful_votes: UInt64
 
     constraint valid_rating {
         this.rating >= 1 && this.rating <= 5
@@ -223,28 +223,28 @@ trait DependencyResolver {
 }
 
 gene DependencyGraph {
-    has root: String
-    has nodes: Map<String, RegistryEntry>
-    has edges: List<DependencyEdge>
-    has total_size: UInt64
-    has total_capabilities: List<CapabilityType>
+    root: String
+    nodes: Map<String, RegistryEntry>
+    edges: List<DependencyEdge>
+    total_size: UInt64
+    total_capabilities: List<CapabilityType>
     exegesis { Some documentation here. }
 }
 
 gene DependencyEdge {
-    has from: String
-    has to: String
-    has constraint: VersionConstraint
-    has optional: Bool
+    from: String
+    to: String
+    constraint: VersionConstraint
+    optional: Bool
     exegesis { Some documentation here. }
 }
 
 gene Conflict {
-    has spirit: String
-    has constraint_a: VersionConstraint
-    has source_a: String
-    has constraint_b: VersionConstraint
-    has source_b: String
+    spirit: String
+    constraint_a: VersionConstraint
+    source_a: String
+    constraint_b: VersionConstraint
+    source_b: String
     exegesis { Some documentation here. }
 }
 
@@ -295,12 +295,12 @@ gene RegistryEventType {
 }
 
 gene RegistryEvent {
-    has event_type: RegistryEventType
-    has spirit_name: String
-    has version: Option<Version>
-    has author: PublicKey
-    has timestamp: Timestamp
-    has details: Map<String, String>
+    event_type: RegistryEventType
+    spirit_name: String
+    version: Option<Version>
+    author: PublicKey
+    timestamp: Timestamp
+    details: Map<String, String>
     exegesis { Some documentation here. }
 }
 
@@ -309,9 +309,9 @@ gene RegistryEvent {
 // ═══════════════════════════════════════════════════════════════════════════
 
 gene SearchIndex {
-    has documents: Map<String, SearchDocument>
-    has inverted_index: Map<String, List<String>>
-    has last_updated: Timestamp
+    documents: Map<String, SearchDocument>
+    inverted_index: Map<String, List<String>>
+    last_updated: Timestamp
 
     exegesis {
         Full-text search index for Spirit discovery.
@@ -333,14 +333,14 @@ gene SearchIndex {
 }
 
 gene SearchDocument {
-    has spirit_name: String
-    has text_content: String
-    has keywords: List<String>
-    has categories: List<String>
-    has author: PublicKey
-    has downloads: UInt64
-    has stars: UInt64
-    has published_at: Timestamp
+    spirit_name: String
+    text_content: String
+    keywords: List<String>
+    categories: List<String>
+    author: PublicKey
+    downloads: UInt64
+    stars: UInt64
+    published_at: Timestamp
 
     exegesis {
         Document representation for search index.
