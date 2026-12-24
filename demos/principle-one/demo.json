@@ -1,0 +1,22 @@
+{
+  "id": "principle-one",
+  "title": "Principle 1: form",
+  "summary": "A form holds while everything in it changes. Sixty-four lights on the Lorenz attractor, written in DOL with integer arithmetic, so its chaos ends in the same state hash on every host.",
+  "spirit": "principle-one",
+  "phase": "P5",
+  "rfc": [
+    "§3.5",
+    "§11.2",
+    "§14"
+  ],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 80,
+  "tags": [
+    "principles",
+    "dol",
+    "rules",
+    "chaos",
+    "determinism"
+  ]
+}

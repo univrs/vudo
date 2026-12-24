@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Principle 0 · VUDO demos</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--ground:#0a1833;--ink:#f3efe2;--soft:#a9b4cb;--line:#2b3d63;--gold:#e0c88f;--broken:#f0967a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);height:100dvh;overflow:hidden}
+.stage{position:relative;display:grid;grid-template:auto minmax(0,1fr)/290px minmax(0,1fr);overflow:hidden}
+canvas{grid-area:1/2/3/3;width:100%;height:100%;display:block;outline:0;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--gold)}
+h1,h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;margin:0;line-height:1.05}
+header{grid-area:1/1;padding:24px 0 0 28px}
+nav{display:flex;gap:16px;margin:0 0 10px;font-size:14px}nav a{color:var(--soft)}nav a:hover{color:var(--ink)}nav a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+h1{font-size:36px}
+#says{grid-area:2/1;align-self:end;padding:0 0 22px 28px}
+#says h2{font-size:26px;color:var(--gold)}
+#says p{margin:4px 0 0;color:var(--soft)}
+footer{border-top:1px solid var(--line);padding:14px 28px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 40px;align-items:start}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(128px,auto));gap:8px}
+button{font:500 15px/1.2 Inter,system-ui,sans-serif;color:var(--ink);background:none;border:1px solid var(--line);border-radius:4px;min-height:44px;padding:8px 14px;cursor:pointer;text-align:start}
+[aria-pressed=true]{color:var(--gold)}
+button:hover{border-color:var(--gold)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#turn{background:var(--gold);color:#0a1833;border-color:var(--gold)}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:5.2em minmax(0,1fr) auto 7.5em;gap:12px;align-items:center;min-height:36px;border-bottom:1px solid var(--line)}
+li:last-child{border:0}
+li b{font-weight:500;color:var(--gold)}
+li i{grid-column:4;font-style:normal;color:var(--soft);font-size:14px;text-align:end}
+li.broken i{color:var(--broken)}
+li button{grid-column:3;min-height:44px;margin:2px 0;padding:6px 12px;font-size:14px}
+#proof{grid-column:1/-1;color:var(--soft);font-size:13px;margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.badge{color:var(--soft)}.badge.ok{color:var(--gold)}.badge.bad{color:var(--broken)}
+#fail{position:absolute;inset:0;display:grid;place-content:center;padding:24px;text-align:center}
+@media(max-width:760px){
+ .stage{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}canvas{grid-area:2/1}
+ header{padding:14px 16px 0}h1{font-size:26px}
+ #says{grid-area:3/1;padding:0 16px 10px;min-height:92px}#says h2{font-size:22px}#says p{font-size:14px}
+ footer{grid-template-columns:minmax(0,1fr);padding:10px 16px 12px;gap:8px}
+ .acts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ li{grid-template-columns:4.4em minmax(0,1fr) auto 4.6em;font-size:14px;gap:8px}
+}
+</style>
+</head>
+<body>
+<div class="stage">
+  <canvas id="room" tabindex="0" aria-label="The room. Drag or use the left and right arrow keys to turn it, tap or press space to touch the thing."></canvas>
+  <header><nav><a href="../">VUDO demos</a> <a href="../principle-one/">Principle 1</a></nav><h1>The only constant is natural change</h1></header>
+  <div id="says" aria-live="polite"><h2>A thing</h2><p>Drag the room to turn it. Tap to touch it.</p></div>
+  <div id="fail" hidden></div>
+</div>
+<footer>
+  <div class="acts">
+    <button id="turn">See it over time</button>
+    <button id="touch">Touch it</button>
+    <button id="still">Hold it still</button>
+    <button id="erase">Erase its past</button>
+  </div>
+  <ul>
+    <li id="r0"><b>Must</b><span>Change goes on</span><i>kept</i></li>
+    <li id="r1"><b>Must not</b><span>The past is erased</span><button id="keep" aria-pressed="true">Enforced</button><i>kept</i></li>
+    <li id="r2"><b>Must not</b><span>One thread crosses another</span><i>kept</i></li>
+    <li id="r3"><b>Is</b><span>Each thread has its own pace</span><button id="own" aria-pressed="true">True</button><i></i></li>
+  </ul>
+  <p id="proof"><span></span> <span class="badge idle" id="same">checking</span></p>
+</footer>
+<script type="module" src="./page.js"></script>
+</body>
+</html>

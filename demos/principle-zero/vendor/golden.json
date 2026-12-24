@@ -1,0 +1,23 @@
+{
+  "note": "Reached by the VUDO VM (`vudo test`). The browser host must reach the same hashes.",
+  "dol": "0.9.0",
+  "source": "zero_change.dol",
+  "source_sha256": "7fb21a538903452b1743c314323ff42ace205a193191f90f306eb4a5297fd191",
+  "wasm": "principle_zero.wasm",
+  "wasm_sha256": "795624d5fca550549d8b32b7335e3a61e0d0e82e384a36c16059946f21fe9baf",
+  "page_session": "every-rule-session",
+  "sessions": [
+    {
+      "name": "every-rule-session",
+      "script": "session.script.json",
+      "tick": 1440,
+      "state_hash": "2818807c6706d383d615cc99d3c71d04d1040b9554eea7dd94f9ea20f68ec391"
+    },
+    {
+      "name": "idle-600-ticks",
+      "script": null,
+      "tick": 600,
+      "state_hash": "57030c750518f2728944c816db3772aaf28871d006966797928c6414f2669b1d"
+    }
+  ]
+}

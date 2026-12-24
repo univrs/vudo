@@ -1,0 +1,24 @@
+[build]
+# Build with ./build.sh: rule checks need DOL 0.9.0, and `vudo build` still
+# carries 0.8.5.
+track = "dol"
+output = "vendor/principle_zero.wasm"
+
+[run]
+script = "session.script.json"
+
+[[test.golden]]
+name = "every-rule-session"
+script = "session.script.json"
+tick = 1440
+state_hash = "2818807c6706d383d615cc99d3c71d04d1040b9554eea7dd94f9ea20f68ec391"
+
+[[test.golden]]
+name = "idle-600-ticks"
+ticks = 600
+tick = 600
+state_hash = "57030c750518f2728944c816db3772aaf28871d006966797928c6414f2669b1d"
+
+# [publish]
+# node = "https://nexus.univrs.io"
+# auth = { env = "NEXUS_AUTH" }

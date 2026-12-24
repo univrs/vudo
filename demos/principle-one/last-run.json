@@ -1,0 +1,99 @@
+{
+  "runner": "demos/principle-one/run.mjs",
+  "ok": true,
+  "node": "v22.24.0",
+  "passed": 16,
+  "total": 16,
+  "wasm": {
+    "sha256": "e8ecb2a1634a2c808870d55b65c66d885d3a4880885ed49527a26851d9cd2c99",
+    "bytes": 15970
+  },
+  "golden": {
+    "tick": 6000,
+    "expected": "8e26c0b9fb90bf1055e505e4a2b2ecb744d5b75f0aff5375779f757df4a728d7",
+    "actual": "8e26c0b9fb90bf1055e505e4a2b2ecb744d5b75f0aff5375779f757df4a728d7"
+  },
+  "checks": [
+    {
+      "name": "drift vendor/one_principe_lorenz.dol",
+      "ok": true,
+      "detail": "sha256 6b337657f635bf391ee72203ff73c659a33a011f3bc107b5b2af0454f02ce90d"
+    },
+    {
+      "name": "drift univrs-dol:examples/one_principe_lorenz.dol",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/principle_one.wasm",
+      "ok": true,
+      "detail": "sha256 e8ecb2a1634a2c808870d55b65c66d885d3a4880885ed49527a26851d9cd2c99"
+    },
+    {
+      "name": "the wasm was built from the vendored source",
+      "ok": true,
+      "detail": "one_principe_lorenz.dol"
+    },
+    {
+      "name": "vudo.toml has the same goldens",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "every-rule-session reaches the VUDO VM hash",
+      "ok": true,
+      "detail": "8e26c0b9fb90bf10 @ 6000"
+    },
+    {
+      "name": "idle-600-ticks reaches the VUDO VM hash",
+      "ok": true,
+      "detail": "fd53be539e34e47c @ 600"
+    },
+    {
+      "name": "node-session reaches the VUDO VM hash",
+      "ok": true,
+      "detail": "0221954374f84d4c @ 1600"
+    },
+    {
+      "name": "drawing denied: same hash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "turning the room does not change it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "one more nudge changes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the session breaks the rules it should",
+      "ok": true,
+      "detail": "calmed at 3600: at rest 4121, form gone 4770, first two lights one 4980"
+    },
+    {
+      "name": "light 0 never returns to a point",
+      "ok": true,
+      "detail": "20000 points in 20000 ticks"
+    },
+    {
+      "name": "awake, the form always holds",
+      "ok": true,
+      "detail": "0 of 6 worlds"
+    },
+    {
+      "name": "calmed, it is always lost and recorded",
+      "ok": true,
+      "detail": "6 of 6 worlds"
+    },
+    {
+      "name": "the same start always gives the same path",
+      "ok": true,
+      "detail": "0 of 12 worlds broke it"
+    }
+  ],
+  "timestamp": "2026-12-24T05:37:46Z"
+}

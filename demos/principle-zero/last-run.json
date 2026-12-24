@@ -1,0 +1,94 @@
+{
+  "runner": "demos/principle-zero/run.mjs",
+  "ok": true,
+  "node": "v22.24.0",
+  "passed": 15,
+  "total": 15,
+  "wasm": {
+    "sha256": "795624d5fca550549d8b32b7335e3a61e0d0e82e384a36c16059946f21fe9baf",
+    "bytes": 15263
+  },
+  "golden": {
+    "tick": 1440,
+    "expected": "2818807c6706d383d615cc99d3c71d04d1040b9554eea7dd94f9ea20f68ec391",
+    "actual": "2818807c6706d383d615cc99d3c71d04d1040b9554eea7dd94f9ea20f68ec391"
+  },
+  "checks": [
+    {
+      "name": "drift vendor/zero_change.dol",
+      "ok": true,
+      "detail": "sha256 7fb21a538903452b1743c314323ff42ace205a193191f90f306eb4a5297fd191"
+    },
+    {
+      "name": "drift univrs-dol:examples/zero_change.dol",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/principle_zero.wasm",
+      "ok": true,
+      "detail": "sha256 795624d5fca550549d8b32b7335e3a61e0d0e82e384a36c16059946f21fe9baf"
+    },
+    {
+      "name": "the wasm was built from the vendored source",
+      "ok": true,
+      "detail": "zero_change.dol"
+    },
+    {
+      "name": "vudo.toml has the same goldens",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "every-rule-session reaches the VUDO VM hash",
+      "ok": true,
+      "detail": "2818807c6706d383 @ 1440"
+    },
+    {
+      "name": "idle-600-ticks reaches the VUDO VM hash",
+      "ok": true,
+      "detail": "57030c750518f272 @ 600"
+    },
+    {
+      "name": "drawing denied: same hash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "turning the room does not change it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "one more touch changes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the session breaks the rules it should",
+      "ok": true,
+      "detail": "refused at 480, change owed at 658, past erased at 1200"
+    },
+    {
+      "name": "no visitor makes the threads cross",
+      "ok": true,
+      "detail": "0 of 12 worlds"
+    },
+    {
+      "name": "enforced, the past is always kept",
+      "ok": true,
+      "detail": "0 of 6 worlds"
+    },
+    {
+      "name": "not enforced, erasing it is recorded",
+      "ok": true,
+      "detail": "6 of 6 worlds"
+    },
+    {
+      "name": "holding it still is always recorded",
+      "ok": true,
+      "detail": "12 of 12 worlds"
+    }
+  ],
+  "timestamp": "2026-12-24T05:37:49Z"
+}

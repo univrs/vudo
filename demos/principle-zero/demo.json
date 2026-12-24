@@ -1,0 +1,21 @@
+{
+  "id": "principle-zero",
+  "title": "Principle 0: change",
+  "summary": "The only constant is natural change. One object, written in DOL: three circles from the front, three waves of its past from the side. Its rules run inside the world, and every break is recorded.",
+  "spirit": "principle-zero",
+  "phase": "P5",
+  "rfc": [
+    "§3.5",
+    "§11.2",
+    "§14"
+  ],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 70,
+  "tags": [
+    "principles",
+    "dol",
+    "rules",
+    "determinism"
+  ]
+}

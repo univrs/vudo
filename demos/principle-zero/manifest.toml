@@ -1,0 +1,18 @@
+name = "principle_zero"
+version = { major = 0, minor = 1, patch = 0 }
+# Replace with your own public key (`vudo keygen` prints it) before publishing.
+author = "0000000000000000000000000000000000000000000000000000000000000000"
+description = "A room for Principle 0: one object that is a thing from the front and that thing over time from the side"
+abi = "vudo_world_v1"
+capabilities = ["world_time", "world_input", "world_render"]
+
+[resources]
+fuel = 50_000_000
+
+[world]
+exports = ["init", "tick", "frame", "state_hash_ptr", "world_tick"]
+fixed_hz = 60
+
+[presentation]
+summary = "The only constant is natural change: turn the room and see it"
+tags = ["world", "dol", "principle", "design"]
