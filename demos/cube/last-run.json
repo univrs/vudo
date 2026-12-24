@@ -1,11 +1,11 @@
 {
   "runner": "demos/cube/run.mjs",
-  "node": "v22.22.0",
+  "node": "v22.24.0",
   "default_guest": "cube",
   "guests": {
     "cube": {
       "path": "vendor/cube.wasm",
-      "sha256": "6c5a210ac9d04ea70436f3e8adffc611072540c13ba8439827f2dfacd0771a7f",
+      "sha256": "7784b74bf7be93d5166fe29bcab1eb5901d7be3197dac0a19f8bffd02dec9f81",
       "loop": "guest",
       "stand_in": false,
       "frames": 600,
@@ -39,8 +39,8 @@
     "actual": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
     "tick": 634
   },
-  "passed": 77,
-  "total": 77,
+  "passed": 76,
+  "total": 76,
   "ok": true,
   "checks": [
     {
@@ -51,12 +51,12 @@
     {
       "name": "drift univrs-dol:worlds/abi/vudo-world-v1.toml",
       "ok": true,
-      "detail": "WARN checkout has sha256 bcd763830a392ba0…; matches lock at 958dc30"
+      "detail": "matches lock"
     },
     {
       "name": "drift vendor/cube.wasm",
       "ok": true,
-      "detail": "sha256 6c5a210ac9d04ea70436f3e8adffc611072540c13ba8439827f2dfacd0771a7f"
+      "detail": "sha256 7784b74bf7be93d5166fe29bcab1eb5901d7be3197dac0a19f8bffd02dec9f81"
     },
     {
       "name": "drift univrs-dol:worlds/spirits/cube/cube.wasm",
@@ -77,11 +77,6 @@
       "name": "dev guest .wat matches gen.js",
       "ok": true,
       "detail": "run node demos/cube/dev-guest/build.mjs if not"
-    },
-    {
-      "name": "dev guest .wasm assembled from .wat",
-      "ok": true,
-      "detail": "wasm-tools parse"
     },
     {
       "name": "layout RenderPacket",
@@ -226,7 +221,7 @@
     {
       "name": "[cube] replay headless == live hash",
       "ok": true,
-      "detail": "634 ticks, 12 events, 675 logged host results, 10.6 ms"
+      "detail": "634 ticks, 12 events, 675 logged host results, 12.4 ms"
     },
     {
       "name": "[cube] replay reproduces the guest VCIL log byte for byte",
@@ -366,7 +361,7 @@
     {
       "name": "[dev] replay headless == live hash",
       "ok": true,
-      "detail": "644 ticks, 57 events, 46 logged host results, 6.1 ms"
+      "detail": "644 ticks, 57 events, 46 logged host results, 7.4 ms"
     },
     {
       "name": "[dev] replay of the render-denied log == live hash",
@@ -429,5 +424,5 @@
       "detail": "-3 -2 -1, adapter called 1x"
     }
   ],
-  "timestamp": "2026-12-22T15:49:03Z"
+  "timestamp": "2026-12-24T19:43:29Z"
 }

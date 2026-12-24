@@ -1,6 +1,6 @@
 [build]
-# Build with ./build.sh: rule checks need DOL 0.9.0, and `vudo build` still
-# carries 0.8.5.
+# Build with ./build.sh. `vudo build` gives the same bytes (it carries DOL 0.9.0
+# since vudo #56), but reads src/main.dol; the source here is vendored from dol.
 track = "dol"
 output = "vendor/principle_one.wasm"
 

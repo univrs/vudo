@@ -1,9 +1,9 @@
 {
   "runner": "demos/player/run.mjs",
-  "node": "v22.22.0",
+  "node": "v22.24.0",
   "project": {
     "name": "cube",
-    "wasm_sha256": "6c5a210ac9d04ea70436f3e8adffc611072540c13ba8439827f2dfacd0771a7f"
+    "wasm_sha256": "7784b74bf7be93d5166fe29bcab1eb5901d7be3197dac0a19f8bffd02dec9f81"
   },
   "sessions": {
     "run": {
@@ -44,7 +44,7 @@
     {
       "name": "drift wasm is the vendored cube (lock + project.json)",
       "ok": true,
-      "detail": "6c5a210ac9d04ea7… 173532 B"
+      "detail": "7784b74bf7be93d5… 173553 B"
     },
     {
       "name": "drift goldens == template vudo.toml [[test.golden]]",
@@ -59,7 +59,7 @@
     {
       "name": "[run] script reaches its golden",
       "ok": true,
-      "detail": "b4bffdcbd52d42c1 @ tick 634 · 15 ms"
+      "detail": "b4bffdcbd52d42c1 @ tick 634 · 24 ms"
     },
     {
       "name": "[run] batches of 7 + presentation frame() == golden",
@@ -74,7 +74,7 @@
     {
       "name": "[scripted-session] script reaches its golden",
       "ok": true,
-      "detail": "b4bffdcbd52d42c1 @ tick 634 · 6 ms"
+      "detail": "b4bffdcbd52d42c1 @ tick 634 · 17 ms"
     },
     {
       "name": "[scripted-session] batches of 7 + presentation frame() == golden",
@@ -89,7 +89,7 @@
     {
       "name": "[idle-600-ticks] ticks reaches its golden",
       "ok": true,
-      "detail": "a3c13a1817f94adc @ tick 601 · 3 ms"
+      "detail": "a3c13a1817f94adc @ tick 601 · 4 ms"
     },
     {
       "name": "[idle-600-ticks] batches of 7 + presentation frame() == golden",
@@ -162,5 +162,5 @@
       "detail": "first dt 16666"
     }
   ],
-  "timestamp": "2026-12-22T15:50:39Z"
+  "timestamp": "2026-12-24T19:44:53Z"
 }

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# vendor/one_principe_lorenz.dol -> vendor/principle_one.wasm, with DOL 0.9.0. `vudo build` still
-# carries DOL 0.8.5, which has no rule checks.
+# vendor/one_principe_lorenz.dol -> vendor/principle_one.wasm, with DOL 0.9.0, which has the rule checks.
 #   DOL=/path/to/dol ./build.sh
 set -euo pipefail
 cd "$(dirname "$0")"
