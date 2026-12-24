@@ -1,6 +1,6 @@
 {
   "runner": "demos/cube/run.mjs",
-  "node": "v22.24.0",
+  "node": "v22.22.0",
   "default_guest": "cube",
   "guests": {
     "cube": {
@@ -39,8 +39,8 @@
     "actual": "b4bffdcbd52d42c174c256d2b644a8ed297a8936099a0171998914e9cb66383d",
     "tick": 634
   },
-  "passed": 76,
-  "total": 76,
+  "passed": 77,
+  "total": 77,
   "ok": true,
   "checks": [
     {
@@ -77,6 +77,11 @@
       "name": "dev guest .wat matches gen.js",
       "ok": true,
       "detail": "run node demos/cube/dev-guest/build.mjs if not"
+    },
+    {
+      "name": "dev guest .wasm assembled from .wat",
+      "ok": true,
+      "detail": "wasm-tools parse"
     },
     {
       "name": "layout RenderPacket",
@@ -221,7 +226,7 @@
     {
       "name": "[cube] replay headless == live hash",
       "ok": true,
-      "detail": "634 ticks, 12 events, 675 logged host results, 12.4 ms"
+      "detail": "634 ticks, 12 events, 675 logged host results, 10.3 ms"
     },
     {
       "name": "[cube] replay reproduces the guest VCIL log byte for byte",
@@ -361,7 +366,7 @@
     {
       "name": "[dev] replay headless == live hash",
       "ok": true,
-      "detail": "644 ticks, 57 events, 46 logged host results, 7.4 ms"
+      "detail": "644 ticks, 57 events, 46 logged host results, 6.2 ms"
     },
     {
       "name": "[dev] replay of the render-denied log == live hash",
@@ -424,5 +429,5 @@
       "detail": "-3 -2 -1, adapter called 1x"
     }
   ],
-  "timestamp": "2026-12-24T19:43:29Z"
+  "timestamp": "2026-12-24T20:26:21Z"
 }

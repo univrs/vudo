@@ -1,6 +1,6 @@
 {
   "runner": "demos/godseye/run.mjs",
-  "node": "v22.24.0",
+  "node": "v22.22.0",
   "default_guest": "orrery",
   "guests": {
     "orrery": {
@@ -111,8 +111,8 @@
     "actual": "fdeb673ff4f1989af8b0ac6befa5c6ef96b3cfeff74e2ca8673be3f18d03b325",
     "tick": 739
   },
-  "passed": 158,
-  "total": 158,
+  "passed": 160,
+  "total": 160,
   "ok": true,
   "checks": [
     {
@@ -251,6 +251,11 @@
       "detail": "worlds/spirits/orrery/no-such.dol not found at 0a6414672d37ba2dca4d6f2003dd7944def0161d nor in the working tree; #no-such-heading is not a heading of worlds/RFC/0004-spirit-developer-path.md at origin/main"
     },
     {
+      "name": "dev guest .wasm rebuilt from src/ is identical",
+      "ok": true,
+      "detail": "dev-guest/build.sh --check"
+    },
+    {
       "name": "inspector: synthetic frame decodes (i64 extremes, Q16.16, Q2.30)",
       "ok": true,
       "detail": "4 records, tick 0xfedcba9876543210"
@@ -348,7 +353,7 @@
     {
       "name": "[orrery] renderer: 1025 items -> one instanced draw per (mesh, material)",
       "ok": true,
-      "detail": "6 batches + 1 sky draw, CPU batching 0.44 ms/frame"
+      "detail": "6 batches + 1 sky draw, CPU batching 0.38 ms/frame"
     },
     {
       "name": "[orrery] renderer: point light inside a body -> self-lit; one highlight",
@@ -423,12 +428,12 @@
     {
       "name": "[orrery] host-results replay headless == live hash",
       "ok": true,
-      "detail": "739 ticks, 144 events, 3079.3 ms"
+      "detail": "739 ticks, 144 events, 2402.3 ms"
     },
     {
       "name": "[orrery] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2666.0 ms"
+      "detail": "739 ticks from init, VCIL 23696 B reproduced byte for byte, 2164.7 ms"
     },
     {
       "name": "[orrery] snapshot + restore in place + continue == uninterrupted",
@@ -453,7 +458,7 @@
     {
       "name": "[orrery] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 396 ticks replayed in 1349.8 ms"
+      "detail": "14/14 random ticks, 13 snapshots every 60 ticks, 586 hashes, 396 ticks replayed in 1168.5 ms"
     },
     {
       "name": "[orrery] time travel: scrubbing forward continues the replay",
@@ -583,7 +588,7 @@
     {
       "name": "[dev] renderer: 1010 items -> one instanced draw per (mesh, material)",
       "ok": true,
-      "detail": "9 batches + 1 sky draw, CPU batching 0.42 ms/frame"
+      "detail": "9 batches + 1 sky draw, CPU batching 0.37 ms/frame"
     },
     {
       "name": "[dev] renderer: point light inside a body -> self-lit; one highlight",
@@ -643,12 +648,12 @@
     {
       "name": "[dev] host-results replay headless == live hash",
       "ok": true,
-      "detail": "622 ticks, 94 events, 247.3 ms"
+      "detail": "622 ticks, 94 events, 199.9 ms"
     },
     {
       "name": "[dev] guest VCIL replay (set_replay + tick) == live hash",
       "ok": true,
-      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 3.6 ms"
+      "detail": "622 ticks from init, VCIL 19952 B reproduced byte for byte, 3.5 ms"
     },
     {
       "name": "[dev] snapshot + restore in place + continue == uninterrupted",
@@ -673,7 +678,7 @@
     {
       "name": "[dev] time travel: restore + set_replay reproduce recorded hashes",
       "ok": true,
-      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 3.4 ms"
+      "detail": "14/14 random ticks, 11 snapshots every 60 ticks, 620 hashes, 412 ticks replayed in 1.0 ms"
     },
     {
       "name": "[dev] time travel: scrubbing forward continues the replay",
@@ -891,6 +896,11 @@
       "detail": "mismatch, none, none"
     },
     {
+      "name": "[nexus hello-dol@0.1.0] historical run: wasm and golden at dol 16edcca",
+      "ok": true,
+      "detail": "hello-dol@0.1.0: wasm 1c67ecadc808…, ticks @ 600 4a077a2dc5a916ba…"
+    },
+    {
       "name": "[nexus hello-dol@0.1.0] vendored build 838e28c388ec… -> \"no node run for this build yet\"",
       "ok": true,
       "detail": "no node run for this build yet: the recorded hello-dol@0.1.0 run is for wasm 1c67ecadc808…, this page runs 838e28c388ec…"
@@ -906,5 +916,5 @@
       "detail": "not run on a node: one orrery frame peaks near 2.4e8 fuel, over the 50,000,000 per-run fuel cap"
     }
   ],
-  "timestamp": "2026-12-24T19:44:37Z"
+  "timestamp": "2026-12-24T20:27:17Z"
 }

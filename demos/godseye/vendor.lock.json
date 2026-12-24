@@ -1,6 +1,6 @@
 {
   "source_repo": "univrs-dol",
-  "source_branch": "detached",
+  "source_branch": "main",
   "source_commit": "0a6414672d37ba2dca4d6f2003dd7944def0161d",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "build_info": [

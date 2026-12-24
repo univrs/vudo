@@ -1,7 +1,7 @@
 {
   "runner": "demos/principle-one/run.mjs",
   "ok": true,
-  "node": "v22.24.0",
+  "node": "v22.22.0",
   "passed": 16,
   "total": 16,
   "wasm": {
@@ -95,5 +95,5 @@
       "detail": "0 of 12 worlds broke it"
     }
   ],
-  "timestamp": "2026-12-24T05:37:46Z"
+  "timestamp": "2026-12-24T20:28:10Z"
 }
