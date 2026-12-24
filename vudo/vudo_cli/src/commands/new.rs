@@ -284,7 +284,7 @@ fun parse_args() -> i64 {
     return 1
 }
 
-sex fun main() -> i64 {
+sex fun main() -> i32 {
     let verbose = parse_args()
     if verbose == 1 {
         return host_log(2, "Running in verbose mode")
@@ -324,7 +324,7 @@ fun main() -> i64 {
 
 sex fun host_log(level: i32, msg: string) -> i32
 
-sex fun main() -> i64 {
+sex fun main() -> i32 {
     return host_log(2, "Hello from your Spirit!")
 }
 "#

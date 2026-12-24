@@ -1473,7 +1473,7 @@ fn test_h0_exit_dol_source_host_log_runs_in_vm() {
     let project_path = create_compatible_spirit_project(temp_dir.path(), "h0-dol-hostlog");
     write_main_dol(
         &project_path,
-        "sex fun host_log(level: i32, msg: string) -> i32\n\nsex fun main() -> i64 {\n    return host_log(2, \"hello from DOL\")\n}\n",
+        "sex fun host_log(level: i32, msg: string) -> i32\n\nsex fun main() -> i32 {\n    return host_log(2, \"hello from DOL\")\n}\n",
     );
 
     assert_success(
