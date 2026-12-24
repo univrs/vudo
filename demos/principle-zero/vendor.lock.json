@@ -1,0 +1,11 @@
+{
+  "source_repo": "univrs-dol",
+  "source_commit": "9163e40c7d5009de71cb2762ccfbd9d6eb7599e5",
+  "files": [
+    {
+      "vendored": "vendor/zero_change.dol",
+      "source": "examples/zero_change.dol",
+      "sha256": "7fb21a538903452b1743c314323ff42ace205a193191f90f306eb4a5297fd191"
+    }
+  ]
+}

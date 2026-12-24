@@ -25,7 +25,7 @@
       "path": "world-kernel/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-24T19:51:50Z",
+        "timestamp": "2026-12-24T20:28:14Z",
         "passed": 21,
         "total": 21,
         "node": "v22.22.0"
@@ -54,7 +54,7 @@
       "path": "abi-conformance/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-24T19:50:30Z",
+        "timestamp": "2026-12-24T20:26:21Z",
         "passed": 164,
         "total": 164,
         "node": "v22.22.0"
@@ -85,7 +85,7 @@
       "path": "cube/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-24T19:50:30Z",
+        "timestamp": "2026-12-24T20:26:21Z",
         "passed": 77,
         "total": 77,
         "node": "v22.22.0"
@@ -116,7 +116,7 @@
       "path": "godseye/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-24T19:51:34Z",
+        "timestamp": "2026-12-24T20:27:17Z",
         "passed": 160,
         "total": 160,
         "node": "v22.22.0"
@@ -149,7 +149,7 @@
       "path": "player/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-24T19:51:50Z",
+        "timestamp": "2026-12-24T20:27:32Z",
         "passed": 26,
         "total": 26,
         "node": "v22.22.0"
@@ -178,9 +178,68 @@
       "path": "nexus-polis/",
       "last_run": {
         "status": "pass",
-        "timestamp": "2026-12-24T19:51:50Z",
+        "timestamp": "2026-12-24T20:27:32Z",
         "passed": 39,
         "total": 39,
+        "node": "v22.22.0"
+      }
+    },
+    {
+      "id": "principle-zero",
+      "title": "Principle 0: change",
+      "summary": "The only constant is natural change. One object, written in DOL: three circles from the front, three waves of its past from the side. Its rules run inside the world, and every break is recorded.",
+      "spirit": "principle-zero",
+      "phase": "P5",
+      "rfc": [
+        "§3.5",
+        "§11.2",
+        "§14"
+      ],
+      "entry": "index.html",
+      "runner": "run.mjs",
+      "order": 70,
+      "tags": [
+        "principles",
+        "dol",
+        "rules",
+        "determinism"
+      ],
+      "path": "principle-zero/",
+      "last_run": {
+        "status": "pass",
+        "timestamp": "2026-12-24T20:28:14Z",
+        "passed": 15,
+        "total": 15,
+        "node": "v22.22.0"
+      }
+    },
+    {
+      "id": "principle-one",
+      "title": "Principle 1: form",
+      "summary": "A form holds while everything in it changes. Sixty-four lights on the Lorenz attractor, written in DOL with integer arithmetic, so its chaos ends in the same state hash on every host.",
+      "spirit": "principle-one",
+      "phase": "P5",
+      "rfc": [
+        "§3.5",
+        "§11.2",
+        "§14"
+      ],
+      "entry": "index.html",
+      "runner": "run.mjs",
+      "order": 80,
+      "tags": [
+        "principles",
+        "dol",
+        "rules",
+        "chaos",
+        "determinism"
+      ],
+      "path": "principle-one/",
+      "last_run": {
+        "status": "pass",
+        "timestamp": "2026-12-24T20:28:10Z",
+        "passed": 16,
+        "total": 16,
         "node": "v22.22.0"
       }
     }

@@ -87,6 +87,20 @@
         proves: 'RFC 0003 §3.5 · §11.2 · §14',
         summary: (j) => `${j.passed}/${j.total} checks · golden ${j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden.tick}`,
       },
+      {
+        dir: 'principle-zero',
+        name: 'Principle 0: change',
+        purpose: 'The only constant is natural change. One DOL object that is three circles from the front and three waves of its past from the side. Hold it still or erase its past, and the world records which of its own rules broke.',
+        proves: 'RFC 0003 §3.5 · §11.2 · §14 · DOL rule checks (RFC 0007)',
+        summary: (j) => `${j.passed}/${j.total} checks · golden ${j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden.tick}`,
+      },
+      {
+        dir: 'principle-one',
+        name: 'Principle 1: form',
+        purpose: 'A form holds while everything in it changes. Sixty-four lights on the Lorenz attractor, in DOL with integer arithmetic: the chaos ends in the same state hash in the VUDO VM and in the browser.',
+        proves: 'RFC 0003 §3.5 · §11.2 · §14 · DOL rule checks (RFC 0007)',
+        summary: (j) => `${j.passed}/${j.total} checks · golden ${j.golden.actual === j.golden.expected ? 'match' : 'MISMATCH'} @ tick ${j.golden.tick}`,
+      },
     ];
 
     const cards = document.getElementById('cards');

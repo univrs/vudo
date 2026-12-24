@@ -1,0 +1,11 @@
+{
+  "source_repo": "univrs-dol",
+  "source_commit": "9163e40c7d5009de71cb2762ccfbd9d6eb7599e5",
+  "files": [
+    {
+      "vendored": "vendor/one_principe_lorenz.dol",
+      "source": "examples/one_principe_lorenz.dol",
+      "sha256": "6b337657f635bf391ee72203ff73c659a33a011f3bc107b5b2af0454f02ce90d"
+    }
+  ]
+}

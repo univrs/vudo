@@ -14,6 +14,8 @@ python3 -m http.server -d demos 8080   # then open http://localhost:8080/
 | [`godseye/`](godseye/) | RFC 0003 P5 (§3.5, §8, §11.2, §12, §14). A seeded star system from a 1 m avatar to 10^10 m in i64 sectors. Instanced rendering of every RenderPacket item, Profile B overlays (sector grid, orbit trails, labels, scale bar, top-down minimap) drawn from the guest's InspectorFrame, an entity inspector, and time travel: guest snapshots plus `set_replay` of the guest's VCIL log reproduce the hash recorded live at any past tick. Camera input, `set_focus` and `inspect` never move the hash. | `node demos/godseye/run.mjs` |
 | [`player/`](player/) | RFC 0004 D1c; RFC 0003 §3.5, §8, §11.2, §14. The world player that `vudo serve` embeds (`include_bytes!` of `player/` and the `_shared` files it imports). It plays any world Spirit with WebGPU or WebGL2, live input, a HUD with the committed state hash, inspector and timeline, and replays the `vudo.toml` sessions rendered and headless against their goldens. Here it plays `project.json`: the vendored cube and the world template's sessions, kept identical to what `vudo serve` generates by `vudo/vudo_cli/tests/serve.rs`. | `node demos/player/run.mjs` |
 | [`nexus-polis/`](nexus-polis/) | RFC 0003 §3.5, §11.2, §14. The Nexus Polis Commons city (400 people, 1,000 days), written entirely in DOL. 23 of the 288 published rule sets reach the final hash and score of the original Rust study (`--all` runs every one); drawing it, denying drawing and setting the rules by key never change the hash. The page draws with `draw.js`, the same file npc.univrs.io uses, because the gold lines, red lines and fading dots carry meaning. | `node demos/nexus-polis/run.mjs` |
+| [`principle-zero/`](principle-zero/) | RFC 0003 §3.5, §11.2, §14; DOL rule checks (RFC 0007). "The only constant is natural change": one object that is a thing from the front and that thing over time from the side. Three rules run inside the world after every tick, and each break is an event in its log at the exact tick. Turning the room or denying drawing never changes the hash. | `node demos/principle-zero/run.mjs` |
+| [`principle-one/`](principle-one/) | As above, with four rules. "A form holds while everything in it changes": 64 lights on the Lorenz attractor (ρ = 28, σ = 10, β = 8/3) in 64-bit integers, so chaos, which magnifies any rounding difference, still ends in the VUDO VM's hash. | `node demos/principle-one/run.mjs` |
 
 Each runner exits non-zero on any failure and writes `last-run.json`. The catalog page (`index.html`) shows that file as the Spirit's status badge.
 
@@ -141,6 +143,16 @@ To add a world page:
 6. Copy `godseye/run.mjs` sections 2 to 4 for the runner; they only use the export contract.
 
 Kinds are 1 star, 2 planet, 3 moon, 4 asteroid, 5 avatar, 6 ground and 7 frame (orbit pivots and tilts, never drawn). Kind 0 is a body without a spatial component. Unknown kinds keep their number and get a neutral style. The Spirit side, meaning how to write a world Spirit on the shared runtime, is described in univrs-dol `worlds/spirits/runtime/README.md`.
+
+## The principle rooms
+
+`principle-zero/` and `principle-one/` are design principles as playable worlds, written entirely in DOL (univrs-dol `examples/zero_change.dol` and `examples/one_principe_lorenz.dol`, vendored with `vendor.lock.json`).
+
+- **Norms.** DOL has no syntax for obligation and prohibition yet (roadmap L5), so each "must" and "must not" is a `rule` with `holds { }` checks. The world records a broken rule and does not stop. Principle 0's "the past is erased" can also be enforced: the world then refuses the act and logs an observable event. Rules are numbered in byte order of their names, not in source order.
+- **Files.** `page.js` draws the page from the world's state and event log. `room.js` is shared with `run.mjs`: a world without a screen, recorded sessions and the event log. `vendor/golden.json` pins the source, the wasm and the hashes that `vudo test` reached; `vudo.toml` holds the same goldens.
+- **The page** keeps its own full-screen look instead of the shared panels, because the room is the content. On load it replays a recorded session without a screen and shows whether it ended in the VUDO VM's state.
+- **Building.** `build.sh` needs the `dol` 0.9.0 tool. `vudo build` carries the same compiler, but reads `src/main.dol`, and the source here is vendored in `vendor/`.
+- **Publishing to a node.** `manifest.toml` names the univrs author key (`126a7b4e…`), the key `principle_zero` and `principle_one` are published under on nexus.univrs.io; to publish your own copy, put in your public key (`vudo keygen`). Publish with `vudo publish --no-build`, so the published wasm is the vendored DOL 0.9.0 build. A node caps one run at 50 million fuel, so Principle 1 has the shorter `node.script.json` for `vudo summon --golden node-session`.
 
 ## The world player (`vudo serve`, RFC 0004 D1c)
 
