@@ -1,7 +1,6 @@
 name = "principle_one"
 version = { major = 0, minor = 1, patch = 0 }
-# Replace with your own public key (`vudo keygen` prints it) before publishing.
-author = "0000000000000000000000000000000000000000000000000000000000000000"
+author = "126a7b4e7c4594d3d50068dabf8448e53b7c2076ba6dd114fcd06892ea0b948c"
 description = "A room for Principle 1: sixty-four lights on the Lorenz attractor, one form that holds while everything in it changes"
 abi = "vudo_world_v1"
 capabilities = ["world_time", "world_input", "world_render"]

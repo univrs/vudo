@@ -152,7 +152,7 @@ Kinds are 1 star, 2 planet, 3 moon, 4 asteroid, 5 avatar, 6 ground and 7 frame (
 - **Files.** `page.js` draws the page from the world's state and event log. `room.js` is shared with `run.mjs`: a world without a screen, recorded sessions and the event log. `vendor/golden.json` pins the source, the wasm and the hashes that `vudo test` reached; `vudo.toml` holds the same goldens.
 - **The page** keeps its own full-screen look instead of the shared panels, because the room is the content. On load it replays a recorded session without a screen and shows whether it ended in the VUDO VM's state.
 - **Building.** `build.sh` needs the `dol` 0.9.0 tool. `vudo build` still carries DOL 0.8.5, which has no rule checks.
-- **Publishing to a node.** `manifest.toml` has a placeholder author. Put in your own public key (`vudo keygen`), then `vudo publish --no-build`. A node caps one run at 50 million fuel, so Principle 1 has the shorter `node.script.json` for `vudo summon --golden node-session`.
+- **Publishing to a node.** `manifest.toml` names the univrs author key (`126a7b4e…`), the key `principle_zero` and `principle_one` are published under on nexus.univrs.io; to publish your own copy, put in your public key (`vudo keygen`). Publish with `vudo publish --no-build`, so the published wasm is the vendored DOL 0.9.0 build. A node caps one run at 50 million fuel, so Principle 1 has the shorter `node.script.json` for `vudo summon --golden node-session`.
 
 ## The world player (`vudo serve`, RFC 0004 D1c)
 
