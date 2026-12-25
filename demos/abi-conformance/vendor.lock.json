@@ -1,7 +1,7 @@
 {
   "source_repo": "univrs-dol",
   "source_branch": "detached",
-  "source_commit": "d10067c220e207558e8758629c718a35c04bee6c",
+  "source_commit": "b40b2001f9674c4f1c15795adedb71beec0fbaee",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "files": [
     {
@@ -17,12 +17,12 @@
     {
       "vendored": "vendor/counter.wasm",
       "source": "worlds/spirits/counter-rule/counter.wasm",
-      "sha256": "d09ee163290014010087967e252a55f693ede46196a2651a214d7675f81efbaa"
+      "sha256": "3b8fa42cb11ad349ebd8744c1ae1d171c6d0a052801de05a25c34c7667d0071b"
     },
     {
       "vendored": "vendor/counter-ok.wasm",
       "source": "worlds/spirits/counter-rule/counter-ok.wasm",
-      "sha256": "5e943b2f373efecfe04de6f687b3946356125520a5a6b5085054f8100a17b41a"
+      "sha256": "561bac5e85f5a4d6c53afd671837304441737c89e34257a159d839f3c995c313"
     }
   ]
 }
