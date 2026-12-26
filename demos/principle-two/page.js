@@ -7,6 +7,7 @@ import { SpiritRun } from '../_shared/spirit-run.js';
 import { attachBrowserIO } from '../_shared/browser-io.js';
 import { createWebGL2Backend } from '../_shared/gpu-webgl2.js';
 import { SoundHost } from '../_shared/sound.js';
+import { play } from './room.js';
 
 const $ = (id) => document.getElementById(id);
 const fail = (text) => { $('fail').textContent = text; $('fail').hidden = false; };
@@ -47,5 +48,16 @@ async function start() {
   };
   requestAnimationFrame(loop);
   globalThis.__room = { run, host, sound };
+
+  // Proof: replay the first recorded narrative headless, as run.mjs and the
+  // VUDO VM do, and compare with its golden state and sound hashes.
+  const [golden, story] = await Promise.all(['./vendor/golden.json', './narratives.json']
+    .map(async (f) => (await fetch(new URL(f, import.meta.url))).json()));
+  const n = story.narratives[0];
+  const g = golden.narratives.find((/** @type {any} */ x) => x.name === n.name);
+  const got = await play(bytes, n, story.buttons);
+  const same = !!g && got.hash === g.state_hash && got.tick === g.tick && got.sound.sha256 === g.sound_sha256;
+  $('same').className = `badge ${same ? 'ok' : 'bad'}`;
+  $('same').textContent = same ? `"${n.name}" replays to its golden state and sound` : `"${n.name}" replayed to another state or sound`;
 }
 start().catch((e) => fail(String(e?.message ?? e)));
