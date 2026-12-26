@@ -1022,6 +1022,55 @@ impl WorldDriver {
         Ok(out)
     }
 
+    /// The world's canonical snapshot of its committed state (RFC 0003 §8,
+    /// RFC 0009): `snapshot()` for the length, then `snapshot_ptr()`.
+    /// `init` runs first if it has not.
+    pub fn snapshot(&mut self) -> Result<Vec<u8>, DriverError> {
+        for e in ["snapshot", "snapshot_ptr"] {
+            if !self.info.has(e) {
+                return Err(DriverError::Input(format!(
+                    "guest cannot snapshot: missing export {e}"
+                )));
+            }
+        }
+        self.ensure_init()?;
+        let len = self.call_i32("snapshot", &[])?;
+        if len < 0 {
+            return Err(DriverError::Status {
+                export: "snapshot",
+                status: len,
+            });
+        }
+        let ptr = self.call_i32("snapshot_ptr", &[])?;
+        self.read_memory(ptr, len as usize)
+    }
+
+    /// Restores a snapshot taken by [`WorldDriver::snapshot`]: `init` if
+    /// needed, `scratch_ptr(len)`, copy, `restore(len)`. All or nothing in
+    /// the guest. The guest's log restarts after the restored tick, so the
+    /// records this driver drained before are dropped with it: the outcome
+    /// then holds only what happens after the restored tick.
+    pub fn restore(&mut self, snapshot: &[u8]) -> Result<(), DriverError> {
+        for e in ["scratch_ptr", "restore"] {
+            if !self.info.has(e) {
+                return Err(DriverError::Input(format!(
+                    "guest cannot restore: missing export {e}"
+                )));
+            }
+        }
+        self.ensure_init()?;
+        let len = i32::try_from(snapshot.len())
+            .map_err(|_| DriverError::Input("snapshot too large".into()))?;
+        let ptr = self.call_i32("scratch_ptr", &[Val::I32(len)])?;
+        if ptr == 0 {
+            return Err(DriverError::Input(format!("scratch_ptr({len}) returned 0")));
+        }
+        self.write_memory(ptr, snapshot)?;
+        self.call_status("restore", &[Val::I32(len)])?;
+        self.drained = None;
+        Ok(())
+    }
+
     /// The committed state hash (`state_hash_ptr()`, 32 bytes).
     pub fn state_hash(&mut self) -> Result<[u8; 32], DriverError> {
         let p = self.call_i32("state_hash_ptr", &[])?;
