@@ -5,7 +5,7 @@
   "wasm": {
     "url": "../cube/vendor/cube.wasm",
     "file": "demos/cube/vendor/cube.wasm",
-    "sha256": "7784b74bf7be93d5166fe29bcab1eb5901d7be3197dac0a19f8bffd02dec9f81",
+    "sha256": "d73cf64e45fb429c98a3735739156ee5b1f8eaec69d9685349f624d8f97e299b",
     "bytes": 173553
   },
   "fixed_hz": 60,
