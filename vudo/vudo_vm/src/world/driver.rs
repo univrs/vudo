@@ -15,6 +15,18 @@
 //! records followed by the guest's current window, under the guest's latest
 //! header with `record_count` covering both.
 //!
+//! Host norms (RFC 0008 §9, roadmap V4): a module that carries a
+//! `dol.capabilities.v1` section runs with the intersection of its
+//! `host_caps` and the host's grants. It is not refused at load for an
+//! ungranted family: those calls return CAPABILITY_DENIED, and the driver
+//! records one `norm_refusal` (0x8003) per (committed tick, ABI function)
+//! after the call that made them, before the log drains. A replay feeds the
+//! original run's refusals back from the log, like input: replay drives
+//! `tick()` alone and consumes no clock, input or render, so the calls a
+//! live `frame()` made are not repeated. The state hashes still check that
+//! the denials changed nothing else. A module without the section keeps
+//! the load-time refusal below.
+//!
 //! Determinism contract (RFC 0004 §2.6): the state hash does not depend on
 //! rendering. By default the driver runs with `world.render.v1`
 //! UNAVAILABLE ([`DriverConfig::render`] = false), exactly like a node, and
@@ -29,13 +41,16 @@
 //! println!("tick {} hash {}", out.tick, out.state_hash_hex());
 //! ```
 
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use wasmtime::{ExternType, Val};
 
-use super::capability::{CapState, Family};
+use super::capability::{decision, CapState, Decision, Family};
 use super::host::{Clock, InputEvent, ManualClock, Surface, WorldConfig, WorldHost};
+use super::manifest::{self, CapabilityManifest};
+use super::status::CAPABILITY_DENIED;
 use super::MODULE;
 use crate::capability::{CapabilityGrant, CapabilityScope, CapabilitySet, CapabilityType};
 use crate::host::{InMemoryCreditLedger, InMemoryStorage, MockNetworkBackend};
@@ -136,6 +151,20 @@ pub enum DriverError {
         .0.iter().map(|m| format!("{} ({})", m.family, m.import)).collect::<Vec<_>>().join(", "),
         .0.iter().map(|m| m.grant).collect::<Vec<_>>().join(", "))]
     CapabilityDenied(Vec<MissingCapability>),
+    /// A live run started outside its manifest's `[nbf, exp]` window (RFC
+    /// 0008 §9). Replay and fork never check the window.
+    #[error(
+        "the module's {} grant is valid from {nbf} until {exp}, not at {now}",
+        manifest::SECTION
+    )]
+    OutsideWindow {
+        /// The host's clock, Unix seconds.
+        now: u64,
+        /// Not valid before.
+        nbf: u64,
+        /// Not valid after.
+        exp: u64,
+    },
     /// The wasm could not be parsed, compiled or instantiated.
     #[error("invalid module: {0}")]
     InvalidModule(String),
@@ -204,6 +233,10 @@ pub struct DriverConfig {
     pub render: bool,
     /// Sandbox owner (credit account). Irrelevant to world state.
     pub owner: [u8; 32],
+    /// The host's clock (Unix seconds) when a live run starts: a module's
+    /// `dol.capabilities.v1` window is checked against it. `None` skips the
+    /// check, as replay and fork must (RFC 0008 §9).
+    pub now_unix: Option<u64>,
 }
 
 impl Default for DriverConfig {
@@ -216,6 +249,7 @@ impl Default for DriverConfig {
             fixed_hz: 60,
             render: false,
             owner: [0; 32],
+            now_unix: None,
         }
     }
 }
@@ -260,6 +294,8 @@ pub struct WorldModuleInfo {
     pub world_imports: Vec<String>,
     /// Exported names (functions and memories).
     pub exports: Vec<String>,
+    /// The module's `dol.capabilities.v1` manifest, if it carries one.
+    pub manifest: Option<CapabilityManifest>,
 }
 
 impl WorldModuleInfo {
@@ -275,6 +311,17 @@ impl WorldModuleInfo {
                             info.world_imports.push(imp.name.to_string());
                         }
                     }
+                }
+                wasmparser::Payload::CustomSection(c) if c.name() == manifest::SECTION => {
+                    if info.manifest.is_some() {
+                        return Err(DriverError::InvalidModule(format!(
+                            "more than one {} section",
+                            manifest::SECTION
+                        )));
+                    }
+                    info.manifest = Some(
+                        CapabilityManifest::parse(c.data()).map_err(DriverError::InvalidModule)?,
+                    );
                 }
                 wasmparser::Payload::ExportSection(r) => {
                     for exp in r {
@@ -467,6 +514,15 @@ pub struct WorldDriver {
     /// Records drained from the guest's log (RFC 0010 §3); `None` until the
     /// first drain, and always for a guest without `input_log_drain`.
     drained: Option<Vec<u8>>,
+    /// The families a manifest leaves granted (RFC 0008 §9), sorted; `None`
+    /// for a module without one.
+    norm_grant: Option<Vec<Family>>,
+    /// The committed tick of the latest recorded refusal, and the ABI
+    /// functions refused at it: one `norm_refusal` per (tick, function).
+    refused_at: (u64, HashSet<u32>),
+    /// During a replay: the original run's refusals still to feed back, by
+    /// tick.
+    replay_refusals: Option<BTreeMap<u64, Vec<WorldEvent>>>,
 }
 
 impl WorldDriver {
@@ -502,8 +558,44 @@ impl WorldDriver {
         });
         world.set_unavailable(Family::Render, !config.render);
 
+        let mut config = config;
+        let norm_grant = match &info.manifest {
+            None => None,
+            Some(m) => {
+                if let (Some(now), Some(nbf), Some(exp)) = (config.now_unix, m.nbf, m.exp) {
+                    if !m.valid_at(now) {
+                        return Err(DriverError::OutsideWindow { now, nbf, exp });
+                    }
+                }
+                if let Some(max) = m.fuel_max {
+                    match config.fuel_per_call.as_mut() {
+                        Some(per_call) => *per_call = (*per_call).min(max),
+                        None => config.limits.max_fuel = config.limits.max_fuel.min(max),
+                    }
+                }
+                let mut granted: Vec<Family> = m
+                    .families()
+                    .into_iter()
+                    .filter(|f| {
+                        *f != Family::Core
+                            && decision(&config.capabilities, *f) == Decision::Granted
+                    })
+                    .collect();
+                granted.sort_by_key(|f| f.abi_name());
+                world.set_norm_grant(granted.iter().copied());
+                Some(granted)
+            }
+        };
+
         let mut missing: Vec<MissingCapability> = Vec::new();
-        for name in &info.world_imports {
+        // With a manifest, an ungranted family links to the denying gate and
+        // its calls are recorded, instead of the module being refused.
+        let imports: &[String] = if norm_grant.is_some() {
+            &[]
+        } else {
+            &info.world_imports
+        };
+        for name in imports {
             let Some(f) = import_family(name) else {
                 continue;
             };
@@ -566,7 +658,20 @@ impl WorldDriver {
             fuel: 0,
             event_source: None,
             drained: None,
+            norm_grant,
+            refused_at: (0, HashSet::new()),
+            replay_refusals: None,
         })
+    }
+
+    /// The families a `dol.capabilities.v1` manifest left granted, as ABI
+    /// names (`world.time.v1`), sorted; `None` for a module without one.
+    /// `world.core.v1` is always granted and never listed. A run record
+    /// carries this, and a replay runs with exactly it (RFC 0008 §9).
+    pub fn norm_grant(&self) -> Option<Vec<String>> {
+        self.norm_grant
+            .as_ref()
+            .map(|g| g.iter().map(|f| f.abi_name()).collect())
     }
 
     /// The module's imports and exports.
@@ -601,6 +706,7 @@ impl WorldDriver {
         // An init that commits a tick (the runtime Spirits commit tick 1)
         // records at it; one that commits none records at tick 0.
         self.after_commit(None)?;
+        self.record_refusals()?;
         self.drain_log()?;
         Ok(r)
     }
@@ -683,6 +789,49 @@ impl WorldDriver {
         Ok(())
     }
 
+    /// Records the calls the manifest's grant refused during the last guest
+    /// call, as `norm_refusal` events at the committed tick: aux is the
+    /// status (CAPABILITY_DENIED, as its low 16 bits), subject the ABI
+    /// function index. At most one per (tick, function). During a replay
+    /// the refusals come from the original log instead (see module docs).
+    fn record_refusals(&mut self) -> Result<(), DriverError> {
+        if self.norm_grant.is_none() {
+            return Ok(());
+        }
+        let refused = self.sandbox.world_mut().take_refusals();
+        if let Some(pending) = self.replay_refusals.as_mut() {
+            if pending.is_empty() {
+                return Ok(());
+            }
+            let now = self.world_tick()?.unwrap_or(0);
+            let mut due = self.replay_refusals.take().expect("checked above");
+            let later = due.split_off(&(now + 1));
+            self.replay_refusals = Some(later);
+            for e in due.into_values().flatten() {
+                self.record_refusal(e.tick, e.aux, e.subject)?;
+            }
+            return Ok(());
+        }
+        if refused.is_empty() {
+            return Ok(());
+        }
+        let now = self.world_tick()?.unwrap_or(0);
+        for index in refused {
+            self.record_refusal(now, CAPABILITY_DENIED as u16, index)?;
+        }
+        Ok(())
+    }
+
+    fn record_refusal(&mut self, tick: u64, aux: u16, index: u32) -> Result<(), DriverError> {
+        if self.refused_at.0 != tick {
+            self.refused_at = (tick, HashSet::new());
+        }
+        if self.refused_at.1.insert(index) {
+            self.record_event(&NewEvent::new(EVENT_NORM_REFUSAL, aux, index, [0; 3]))?;
+        }
+        Ok(())
+    }
+
     fn ensure_init(&mut self) -> Result<(), DriverError> {
         if !self.initialized {
             self.init()?;
@@ -714,6 +863,7 @@ impl WorldDriver {
         if before.is_some() {
             self.after_commit(before)?;
         }
+        self.record_refusals()?;
         self.drain_log()?;
         Ok(r)
     }
@@ -728,6 +878,7 @@ impl WorldDriver {
         if before.is_some() {
             self.after_commit(before)?;
         }
+        self.record_refusals()?;
         self.drain_log()?;
         Ok(r)
     }
@@ -818,6 +969,28 @@ impl WorldDriver {
                 )));
             }
         }
+        if self.norm_grant.is_some() {
+            let mut by_tick: BTreeMap<u64, Vec<WorldEvent>> = BTreeMap::new();
+            for e in vcil_events(log)?
+                .into_iter()
+                .filter(|e| e.kind == EVENT_NORM_REFUSAL)
+            {
+                by_tick.entry(e.tick).or_default().push(e);
+            }
+            self.replay_refusals = Some(by_tick);
+        }
+        let result = self.replay_log_inner(log, last, check_events, &mut after_tick);
+        self.replay_refusals = None;
+        result
+    }
+
+    fn replay_log_inner(
+        &mut self,
+        log: &[u8],
+        last: u64,
+        check_events: bool,
+        after_tick: &mut impl FnMut(&mut Self, u64) -> Result<(), DriverError>,
+    ) -> Result<Outcome, DriverError> {
         self.ensure_init()?;
         let len = i32::try_from(log.len())
             .map_err(|_| DriverError::Input("VCIL log too large".into()))?;
