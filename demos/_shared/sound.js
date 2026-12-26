@@ -84,6 +84,28 @@ export function soundHash(records) {
  * }} SoundOptions
  */
 
+/**
+ * Connects a SoundHost to a run when its world may sound: `world.sound` is
+ * granted and the guest exports a valid `world_tick_us()` (RFC 0010 §4).
+ * Call it before init(), so definitions the world records in init are kept.
+ * The host only listens to records; it never calls into the guest again, so
+ * a granted run and a denied run reach the same state.
+ * @param {{has(name: string): boolean, call(name: string, ...a: any[]): any, onRecords(f: (b: Uint8Array) => void): void}} run
+ * @param {boolean} granted
+ * @param {Omit<SoundOptions, 'tickUs'>} [opts]
+ * @returns {{host: SoundHost | null, reason: 'ready' | 'not granted' | 'no tick length' | 'bad tick length'}}
+ */
+export function soundFor(run, granted, opts = {}) {
+  if (!granted) return { host: null, reason: 'not granted' };
+  if (!run.has('world_tick_us')) return { host: null, reason: 'no tick length' };
+  let tickUs = null;
+  try { tickUs = Number(run.call('world_tick_us')); } catch { /* a trapping getter: silent */ }
+  const host = new SoundHost({ ...opts, tickUs });
+  if (!host.audible) return { host: null, reason: 'bad tick length' };
+  run.onRecords((b) => host.feed(b));
+  return { host, reason: 'ready' };
+}
+
 export class SoundHost {
   /** @param {SoundOptions} opts */
   constructor(opts) {

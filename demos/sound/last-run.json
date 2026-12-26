@@ -1,8 +1,8 @@
 {
   "runner": "demos/sound/run.mjs",
   "node": "v22.22.0",
-  "passed": 26,
-  "total": 26,
+  "passed": 30,
+  "total": 30,
   "ok": true,
   "checks": [
     {
@@ -134,7 +134,27 @@
       "name": "end to end: a draining world sings through SoundHost",
       "ok": true,
       "detail": "notes 30, played 30, late 0"
+    },
+    {
+      "name": "soundFor: a world without world.sound gets no host and no listener",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "soundFor: no world_tick_us export means no sound",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "soundFor: a tick length outside 1 µs … 1 s, or a trapping getter, means no sound",
+      "ok": true,
+      "detail": "bad tick length, bad tick length, bad tick length, bad tick length"
+    },
+    {
+      "name": "soundFor: a granted run and a denied run reach the same state and narrative",
+      "ok": true,
+      "detail": "granted played 30"
     }
   ],
-  "timestamp": "2026-12-26T01:09:05Z"
+  "timestamp": "2026-12-26T02:05:14Z"
 }

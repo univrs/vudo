@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SpiritRun } from '../_shared/spirit-run.js';
 import { WorldHost, CapabilityPolicy, ManualClock, defaultConfig } from '../_shared/vudo-host.js';
-import { SoundHost, soundHash, parseRecords, ENVELOPE, VOICE, NOTE } from '../_shared/sound.js';
+import { SoundHost, soundFor, soundHash, parseRecords, ENVELOPE, VOICE, NOTE } from '../_shared/sound.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -330,6 +330,43 @@ const defs = records([0, ENVELOPE, 500, 2, 10_000, 20_000, 30_000], [0, VOICE, 0
   s.start(); // the first Act
   for (let i = 0; i < 20; i++) { run.frame(); ctx.currentTime += 0.05; }
   check('end to end: a draining world sings through SoundHost', s.stats.notes === 30 && s.stats.played + s.stats.late === 30 && s.stats.played > 0 && calls.length > 0, `notes ${s.stats.notes}, played ${s.stats.played}, late ${s.stats.late}`);
+}
+
+// ----- soundFor: when /play connects a SoundHost --------------------------
+
+{
+  const run = runOf(fakeWorld({ cap: 16, drain: 'works' }));
+  const r = soundFor(run, false);
+  check('soundFor: a world without world.sound gets no host and no listener', r.host === null && r.reason === 'not granted' && run.recordListeners.length === 0);
+}
+{
+  const x = fakeWorld({ cap: 16, drain: 'works' });
+  delete x.world_tick_us;
+  const r = soundFor(runOf(x), true);
+  check('soundFor: no world_tick_us export means no sound', r.host === null && r.reason === 'no tick length');
+}
+{
+  const bad = [0, -1, 1_000_001, 'trap'].map((v) => {
+    const x = fakeWorld({ cap: 16, drain: 'works' });
+    x.world_tick_us = v === 'trap' ? () => { throw new Error('trap'); } : () => v;
+    return soundFor(runOf(x), true).reason;
+  });
+  check('soundFor: a tick length outside 1 µs … 1 s, or a trapping getter, means no sound', bad.every((b) => b === 'bad tick length'), bad.join(', '));
+}
+{
+  // Negative oracle: granting world.sound never changes the world.
+  const play = (/** @type {boolean} */ granted) => {
+    const { ctx } = fakeAudio();
+    const x = fakeWorld({ cap: 16, drain: 'works' });
+    const run = runOf(x);
+    const r = soundFor(run, granted, { createContext: () => /** @type {any} */ (ctx) });
+    run.init();
+    r.host?.start();
+    for (let i = 0; i < 20; i++) { run.frame(); ctx.currentTime += 0.05; }
+    return { log: run.kernelLog(), hash: new Uint8Array(x.memory.buffer, HASH, 8).slice(), played: r.host?.stats.played ?? 0 };
+  };
+  const g = play(true), d = play(false);
+  check('soundFor: a granted run and a denied run reach the same state and narrative', eq(g.log, d.log) && eq(g.hash, d.hash) && g.played > 0 && d.played === 0, `granted played ${g.played}`);
 }
 
 const failed = checks.filter((c) => !c.ok);

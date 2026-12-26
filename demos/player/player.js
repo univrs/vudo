@@ -20,6 +20,7 @@ import { sha256, hex } from '../_shared/sha256.js';
 import { SpiritRun } from '../_shared/spirit-run.js';
 import { parseInspectorFrame, kindName, entityKey, fmtM, Q16, INSPECTOR, globalM } from '../_shared/inspector.js';
 import { Timeline, travelTo, missingTravelExports } from '../_shared/timeline.js';
+import { soundFor } from '../_shared/sound.js';
 import { parseProject, loadSession, projectPolicy, playHeadless, verdict, SessionPlayer } from './session.js';
 
 initSoul();
@@ -143,6 +144,29 @@ let sessionResult = null;
 const activeRun = () => (travel ? travel.run : cur.run);
 const activeHost = () => (travel ? travel.host : cur.host);
 
+// ----- sound (RFC 0010) ---------------------------------------------------------
+// Live runs only: a session or time travel replays ticks faster than real
+// time, so its notes would be late or crowded. Audio starts on the first
+// click or key press on the canvas (browsers allow audio only after a gesture).
+/** @type {import('../_shared/sound.js').SoundHost | null} */
+let sound = null;
+/** @param {SpiritRun | null} r a fresh live run, before init(); null: silence */
+function attachSound(r) {
+  sound?.stop();
+  sound = null;
+  if (!r) { badge('sound-badge', 'idle', 'live runs only'); return; }
+  const { host, reason } = soundFor(r, project.capabilities.includes('world_sound'));
+  sound = host;
+  badge('sound-badge', 'idle', host ? 'click the world to hear it' : reason);
+}
+const startSound = () => {
+  if (!sound || sound.started) return;
+  sound.start();
+  badge('sound-badge', 'ok', 'on');
+};
+canvas.addEventListener('pointerdown', startSound);
+canvas.addEventListener('keydown', startSound);
+
 function applyCaps(/** @type {WorldHost} */ h) {
   if (project.capabilities.includes('world_render')) h.setPolicy('world.render', want_.renderDenied ? 'denied' : 'granted');
   h.setUnavailable('world.render', !backend || gpuLost !== null);
@@ -165,6 +189,7 @@ async function startLive() {
   const h = new WorldHost(projectPolicy(project.capabilities), defaultConfig({ clock: systemClock() }));
   const r = await SpiritRun.create(bytes, { host: h });
   swapIn(h, r, { name: 'live' });
+  attachSound(r);
   io.setHost(h);
   mode = 'live';
   const s = r.init();
@@ -187,6 +212,7 @@ async function startSession(i) {
   const h = new WorldHost(projectPolicy(project.capabilities), defaultConfig({ clock }));
   const r = await SpiritRun.create(bytes, { host: h });
   swapIn(h, r, { clock, name: spec.name });
+  attachSound(null);
   io.setHost(sink);
   const s = r.init();
   cur.player = new SessionPlayer(r, clock, loaded);
