@@ -114,7 +114,8 @@ export class SoundHost {
   start() {
     if (!this.audible) return;
     this.ctx ??= this.createContext();
-    void this.ctx.resume?.();
+    // An OfflineAudioContext refuses resume() before it renders; that's fine.
+    this.ctx.resume?.()?.catch?.(() => {});
     this.started = true;
   }
 

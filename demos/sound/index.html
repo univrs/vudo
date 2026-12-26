@@ -15,6 +15,7 @@ h1{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:38px
 p{color:var(--soft);margin:0 0 14px}
 button{font:500 15px/1.2 Inter,system-ui,sans-serif;color:#0a1833;background:var(--gold);border:1px solid var(--gold);border-radius:4px;min-height:44px;padding:8px 16px;cursor:pointer}
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#check{margin:0 0 14px;font-size:14px}.badge{color:var(--soft)}.badge.ok{color:var(--gold)}.badge.bad{color:#f0967a}
 pre{margin:18px 0 0;padding:12px;border:1px solid var(--line);border-radius:4px;color:var(--soft);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
@@ -24,6 +25,7 @@ pre{margin:18px 0 0;padding:12px;border:1px solid var(--line);border-radius:4px;
   <h1>The sound host</h1>
   <p>A world never makes audio. It records what sounds as events in its own log: an envelope, a voice, and notes at their ticks. The host reads those events and plays them on the Web Audio clock. Here the events come from a short phrase written the way a world records it, a fifth and then an octave, at 60 ticks a second.</p>
   <p>Sound starts only after a click, as browsers require. Without a click the events are still recorded, and nothing changes.</p>
+  <p id="check">Offline render: <span class="badge idle" id="offline">checking</span></p>
   <button id="play" type="button">Play the phrase</button>
   <pre id="out" aria-live="polite">Waiting for a click.</pre>
 </main>
@@ -56,6 +58,30 @@ const phrase = [
   [130, NOTE, 450, 2, A * 2, 0, 900_000],
 ];
 const out = document.getElementById('out');
+
+// Self-check without a click: render the whole phrase on an
+// OfflineAudioContext through the same SoundHost, and look for sound.
+(async () => {
+  const badge = document.getElementById('offline');
+  try {
+    const rate = 22_050, seconds = 4;
+    const offline = new OfflineAudioContext(1, rate * seconds, rate);
+    const sound = new SoundHost({ tickUs: TICK_US, createContext: () => offline });
+    sound.start();
+    sound.feed(records(phrase));
+    const buf = await offline.startRendering();
+    const ch = buf.getChannelData(0);
+    let peak = 0, energy = 0;
+    for (const v of ch) { peak = Math.max(peak, Math.abs(v)); energy += v * v; }
+    const rms = Math.sqrt(energy / ch.length);
+    const ok = sound.stats.played === sound.stats.notes && sound.stats.notes === 6 && peak > 0.05 && rms > 0.005;
+    badge.textContent = ok ? `ok: ${sound.stats.played} notes, peak ${peak.toFixed(2)}` : `no sound: ${sound.stats.played}/${sound.stats.notes} notes, peak ${peak.toFixed(3)}`;
+    badge.className = `badge ${ok ? 'ok' : 'bad'}`;
+  } catch (e) {
+    badge.textContent = `failed: ${e.message}`;
+    badge.className = 'badge bad';
+  }
+})();
 document.getElementById('play').addEventListener('click', () => {
   const sound = new SoundHost({ tickUs: TICK_US });
   sound.start();
