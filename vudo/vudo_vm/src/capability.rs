@@ -105,6 +105,10 @@ pub enum CapabilityType {
     /// `world.network.v1`: world definition resolution. Distinct from the
     /// legacy `Network*` capabilities.
     WorldNetwork,
+    /// `world.sound.v1` (RFC 0010): whether a host plays the sound events a
+    /// world records. It has no imports and never changes what the world
+    /// does or records. The VM itself plays nothing (not implemented).
+    WorldSound,
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
