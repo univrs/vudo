@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound host · VUDO demos</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--ground:#0a1833;--ink:#f3efe2;--soft:#a9b4cb;--line:#2b3d63;--gold:#e0c88f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:32px 20px 48px}
+nav{font-size:14px;margin:0 0 16px}nav a{color:var(--soft)}
+h1{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:38px;line-height:1.05;margin:0 0 12px}
+p{color:var(--soft);margin:0 0 14px}
+button{font:500 15px/1.2 Inter,system-ui,sans-serif;color:#0a1833;background:var(--gold);border:1px solid var(--gold);border-radius:4px;min-height:44px;padding:8px 16px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#check{margin:0 0 14px;font-size:14px}.badge{color:var(--soft)}.badge.ok{color:var(--gold)}.badge.bad{color:#f0967a}
+pre{margin:18px 0 0;padding:12px;border:1px solid var(--line);border-radius:4px;color:var(--soft);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="../index.html">VUDO demos</a></nav>
+  <h1>The sound host</h1>
+  <p>A world never makes audio. It records what sounds as events in its own log: an envelope, a voice, and notes at their ticks. The host reads those events and plays them on the Web Audio clock. Here the events come from a short phrase written the way a world records it, a fifth and then an octave, at 60 ticks a second.</p>
+  <p>Sound starts only after a click, as browsers require. Without a click the events are still recorded, and nothing changes.</p>
+  <p id="check">Offline render: <span class="badge idle" id="offline">checking</span></p>
+  <button id="play" type="button">Play the phrase</button>
+  <pre id="out" aria-live="polite">Waiting for a click.</pre>
+</main>
+<script type="module">
+import { SoundHost, ENVELOPE, VOICE, NOTE, soundHash } from '../_shared/sound.js';
+
+const TICK_US = 16_667;
+/** @param {number[][]} rs [tick, kind, aux, subject, v0, v1, v2] */
+function records(rs) {
+  const out = new Uint8Array(rs.length * 32), dv = new DataView(out.buffer);
+  rs.forEach(([tick, kind, aux, subject, v0, v1, v2], i) => {
+    const at = i * 32;
+    dv.setBigUint64(at, BigInt(tick), true);
+    dv.setUint16(at + 8, kind, true); dv.setUint16(at + 10, aux, true); dv.setUint32(at + 12, subject, true);
+    dv.setInt32(at + 20, v0, true); dv.setInt32(at + 24, v1, true); dv.setInt32(at + 28, v2, true);
+  });
+  return out;
+}
+// One envelope, two voices; then root, fifth (3:2), octave (2:1), and the three together.
+const A = 220_000;
+const phrase = [
+  [0, ENVELOPE, 550, 1, 15_000, 120_000, 400_000],
+  [0, VOICE, 0, 1, 1, 1, 0],
+  [0, VOICE, 0, 2, 0, 1, 0],
+  [30, NOTE, 700, 1, A, 0, 350_000],
+  [60, NOTE, 700, 1, A * 3 / 2, 0, 350_000],
+  [90, NOTE, 700, 1, A * 2, 0, 350_000],
+  [130, NOTE, 600, 1, A, 0, 900_000],
+  [130, NOTE, 500, 2, A * 3 / 2, 0, 900_000],
+  [130, NOTE, 450, 2, A * 2, 0, 900_000],
+];
+const out = document.getElementById('out');
+
+// Self-check without a click: render the whole phrase on an
+// OfflineAudioContext through the same SoundHost, and look for sound.
+(async () => {
+  const badge = document.getElementById('offline');
+  try {
+    const rate = 22_050, seconds = 4;
+    const offline = new OfflineAudioContext(1, rate * seconds, rate);
+    const sound = new SoundHost({ tickUs: TICK_US, createContext: () => offline });
+    sound.start();
+    sound.feed(records(phrase));
+    const buf = await offline.startRendering();
+    const ch = buf.getChannelData(0);
+    let peak = 0, energy = 0;
+    for (const v of ch) { peak = Math.max(peak, Math.abs(v)); energy += v * v; }
+    const rms = Math.sqrt(energy / ch.length);
+    const ok = sound.stats.played === sound.stats.notes && sound.stats.notes === 6 && peak > 0.05 && rms > 0.005;
+    badge.textContent = ok ? `ok: ${sound.stats.played} notes, peak ${peak.toFixed(2)}` : `no sound: ${sound.stats.played}/${sound.stats.notes} notes, peak ${peak.toFixed(3)}`;
+    badge.className = `badge ${ok ? 'ok' : 'bad'}`;
+  } catch (e) {
+    badge.textContent = `failed: ${e.message}`;
+    badge.className = 'badge bad';
+  }
+})();
+document.getElementById('play').addEventListener('click', () => {
+  const sound = new SoundHost({ tickUs: TICK_US });
+  sound.start();
+  // Feed tick by tick, as a running world's records arrive after each frame.
+  let tick = 0;
+  const timer = setInterval(() => {
+    const due = phrase.filter((r) => r[0] === tick);
+    if (due.length) sound.feed(records(due));
+    tick++;
+    if (tick > 140) {
+      clearInterval(timer);
+      const h = soundHash(records(phrase));
+      out.textContent = `Played ${sound.stats.played} of ${sound.stats.notes} notes (${sound.stats.late} late).\nSound hash of the phrase: ${h.count} events, ${h.sha256}`;
+    }
+  }, TICK_US / 1000);
+  out.textContent = 'Playing…';
+});
+</script>
+</body>
+</html>
