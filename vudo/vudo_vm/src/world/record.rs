@@ -35,8 +35,7 @@ use super::MODULE;
 /// The core's schema tag. A new tag is a new schema; old cores keep theirs.
 pub const CORE_SCHEMA: &str = "vudo.run.core/1";
 /// The tag of a core that carries any field added after `/1`: today
-/// `capabilities` (RFC 0008 §9); RFC 0010's sound and segment fields join
-/// it. A core that sets none of them stays `/1`, byte for byte, so its
+/// `capabilities` (RFC 0008 §9) and `segment` (RFC 0010 §3.4). A core that sets none of them stays `/1`, byte for byte, so its
 /// address does not change, and a host that knows only `/1` refuses a `/2`
 /// core by its tag.
 pub const CORE_SCHEMA_V2: &str = "vudo.run.core/2";
@@ -159,6 +158,32 @@ pub struct ForkSpec {
     pub branch: String,
 }
 
+/// Where a segment of a longer run starts (RFC 0010 §3.4): the end of the
+/// previous segment. The snapshot it restores travels beside the core, named
+/// here by its SHA-256 (Ardeshir, 2026-12-26), so a core stays small and a
+/// node may keep or drop snapshots on its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SegmentStart {
+    /// The previous segment's core address, lowercase hex.
+    pub previous_core_sha256: String,
+    /// The tick the segment starts after: the previous segment's last tick.
+    pub tick: u64,
+    /// The state hash at that tick, lowercase hex: the previous segment's
+    /// last checkpoint, and the restored snapshot's.
+    pub state_hash: String,
+    /// SHA-256 of the snapshot bytes the segment restores, lowercase hex.
+    pub snapshot_sha256: String,
+}
+
+/// One segment of a recorded run: its core, and for every segment but the
+/// first the snapshot it starts from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Segment {
+    pub core: RunCore,
+    pub snapshot: Option<Vec<u8>>,
+}
+
 /// The hashed core of a run record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -196,6 +221,10 @@ pub struct RunCore {
     /// this grant, so it meets the same refusals. Makes the core `/2`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<Vec<String>>,
+    /// Set only on a segment after the first of a longer run (RFC 0010
+    /// §3.4); absent from the JSON otherwise. Makes the core `/2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segment: Option<SegmentStart>,
 }
 
 /// What a host supplies to record a run.
@@ -222,6 +251,28 @@ impl RunCore {
         inputs: &RunInputs,
         config: DriverConfig,
     ) -> Result<Self, RecordError> {
+        Self::record(
+            wasm,
+            log,
+            None,
+            (live.tick, live.state_hash),
+            inputs,
+            config,
+        )
+    }
+
+    /// Records `log` on a fresh driver: from `init`, or from `start`'s
+    /// snapshot, whose state hash must be the start's. Checkpoints every
+    /// `checkpoint_every` ticks and at the last; the replay must end at
+    /// `end` (tick and state hash).
+    fn record(
+        wasm: &[u8],
+        log: &[u8],
+        start: Option<(&[u8], SegmentStart)>,
+        end: (Option<u64>, [u8; 32]),
+        inputs: &RunInputs,
+        config: DriverConfig,
+    ) -> Result<Self, RecordError> {
         if inputs.checkpoint_every == 0 {
             return Err(RecordError::Invalid(
                 "checkpoint_every must be at least 1".into(),
@@ -230,6 +281,9 @@ impl RunCore {
         let every = inputs.checkpoint_every;
         let mut checkpoints = Vec::new();
         let mut driver = WorldDriver::new(wasm, config)?;
+        if let Some((snapshot, s)) = &start {
+            restore_checked(&mut driver, snapshot, s)?;
+        }
         let out = driver.replay_vcil_each(log, |d, tick| {
             if tick.is_multiple_of(every) {
                 checkpoints.push(Checkpoint {
@@ -239,13 +293,13 @@ impl RunCore {
             }
             Ok(())
         })?;
-        if out.tick != live.tick || out.state_hash != live.state_hash {
+        if out.tick != end.0 || out.state_hash != end.1 {
             return Err(RecordError::Replay(DriverError::Input(format!(
                 "replaying the run's own log ends at tick {:?} hash {}, the run ended at {:?} {}",
                 out.tick,
                 out.state_hash_hex(),
-                live.tick,
-                live.state_hash_hex()
+                end.0,
+                hex(&end.1)
             ))));
         }
         let last = out.tick.unwrap_or(0);
@@ -283,6 +337,7 @@ impl RunCore {
             checked_by: Vec::new(),
             fork: None,
             capabilities,
+            segment: start.map(|(_, s)| s),
         };
         core.schema = core.schema_for().into();
         Ok(core)
@@ -291,7 +346,7 @@ impl RunCore {
     /// The schema tag this core's fields call for: `/2` when it carries a
     /// field added after `/1`, else `/1`.
     pub fn schema_for(&self) -> &'static str {
-        if self.capabilities.is_some() {
+        if self.capabilities.is_some() || self.segment.is_some() {
             CORE_SCHEMA_V2
         } else {
             CORE_SCHEMA
@@ -339,6 +394,11 @@ pub fn replay_record(
     running_vm_commit: &str,
 ) -> Result<Outcome, RecordError> {
     check_runnable(wasm, core, running_vm_commit)?;
+    if core.segment.is_some() {
+        return Err(RecordError::Invalid(
+            "a later segment starts from a snapshot: replay it with replay_segment".into(),
+        ));
+    }
     let log = unhex(&core.vcil_log)?;
     let mut expected: BTreeMap<u64, &str> = core
         .checkpoints
@@ -361,7 +421,7 @@ pub fn replay_record(
         }
     }
     let config = with_recorded_grant(wasm, config, core)?;
-    replay_checked(wasm, core, &log, &expected, config)
+    replay_checked(wasm, core, &log, None, &expected, config)
 }
 
 /// `config` with exactly the world-family grant `core` recorded (RFC 0008
@@ -443,12 +503,16 @@ fn replay_checked(
     wasm: &[u8],
     core: &RunCore,
     log: &[u8],
+    start: Option<(&[u8], &SegmentStart)>,
     expected: &BTreeMap<u64, &str>,
     config: DriverConfig,
 ) -> Result<Outcome, RecordError> {
     let mut seen = 0usize;
     let mut mismatch = None;
     let mut driver = WorldDriver::new(wasm, config)?;
+    if let Some((snapshot, s)) = start {
+        restore_checked(&mut driver, snapshot, s)?;
+    }
     let result = driver.replay_vcil_each(log, |d, tick| {
         if let Some(want) = expected.get(&tick) {
             seen += 1;
@@ -512,6 +576,11 @@ pub fn fork_run(
     running_vm_commit: &str,
 ) -> Result<RunCore, RecordError> {
     check_runnable(wasm, parent, running_vm_commit)?;
+    if parent.segment.is_some() {
+        return Err(RecordError::Invalid(
+            "forking from a later segment is not supported yet".into(),
+        ));
+    }
     let config = with_recorded_grant(wasm, config, parent)?;
     let at = spec.at_tick;
     let Some(start) = parent.checkpoints.iter().find(|c| c.tick == at) else {
@@ -632,6 +701,235 @@ pub fn verify_fork(child: &RunCore, parent: &RunCore) -> Result<(), RecordError>
             "the branch's checkpoints up to tick {} are not its parent's",
             f.tick
         )));
+    }
+    Ok(())
+}
+
+/// Restores `snapshot` in `driver` for a segment starting at `start`: the
+/// committed tick and state hash after the restore must be the start's.
+fn restore_checked(
+    driver: &mut WorldDriver,
+    snapshot: &[u8],
+    start: &SegmentStart,
+) -> Result<(), RecordError> {
+    driver.restore(snapshot)?;
+    let tick = driver.world_tick()?;
+    let hash = hex(&driver.state_hash()?);
+    if tick != Some(start.tick) || hash != start.state_hash {
+        return Err(RecordError::Checkpoint {
+            tick: start.tick,
+            recorded: start.state_hash.clone(),
+            actual: format!("{hash} at tick {tick:?} after restoring the snapshot"),
+        });
+    }
+    Ok(())
+}
+
+/// Records a finished run as segments (RFC 0010 §3.4), cut after every
+/// `segment_ticks` committed ticks. The whole log is replayed once to take
+/// a snapshot at each cut; then each segment is recorded on its own fresh
+/// driver, from `init` or from its snapshot, so a segment that does not
+/// replay alone never gets a core. The first segment is a plain core; each
+/// later one names the previous core's address, its start tick and state
+/// hash, and its snapshot's SHA-256. One segment over the whole run is
+/// exactly [`RunCore::from_run`]'s core.
+pub fn record_segments(
+    wasm: &[u8],
+    log: &[u8],
+    live: &Outcome,
+    inputs: &RunInputs,
+    config: DriverConfig,
+    segment_ticks: u64,
+) -> Result<Vec<Segment>, RecordError> {
+    if segment_ticks == 0 {
+        return Err(RecordError::Invalid(
+            "segment_ticks must be at least 1".into(),
+        ));
+    }
+    let last = live.tick.unwrap_or(0);
+    let mut cuts: BTreeMap<u64, (Vec<u8>, [u8; 32])> = BTreeMap::new();
+    let mut driver = WorldDriver::new(wasm, config.clone())?;
+    let out = driver.replay_vcil_each(log, |d, tick| {
+        if tick.is_multiple_of(segment_ticks) && tick < last {
+            let snapshot = d.snapshot()?;
+            cuts.insert(tick, (snapshot, d.state_hash()?));
+        }
+        Ok(())
+    })?;
+    if out.tick != live.tick || out.state_hash != live.state_hash {
+        return Err(RecordError::Replay(DriverError::Input(format!(
+            "replaying the run's own log ends at tick {:?} hash {}, the run ended at {:?} {}",
+            out.tick,
+            out.state_hash_hex(),
+            live.tick,
+            live.state_hash_hex()
+        ))));
+    }
+    let (header, records) = split_log(log)?;
+    let mut segments: Vec<Segment> = Vec::new();
+    let mut from: Option<(u64, Vec<u8>, [u8; 32])> = None;
+    let ends = cuts
+        .iter()
+        .map(|(t, (_, h))| (*t, *h))
+        .chain([(last, live.state_hash)])
+        .collect::<Vec<_>>();
+    for (end, end_hash) in ends {
+        let after = from.as_ref().map_or(0, |(t, _, _)| *t);
+        let mut sub = header.to_vec();
+        sub.extend(
+            records
+                .iter()
+                .filter(|r| {
+                    let t = record_tick(*r);
+                    (after < t || (after == 0 && t == 0)) && t <= end
+                })
+                .flatten(),
+        );
+        set_record_count(&mut sub);
+        let start = match (&from, segments.last()) {
+            (Some((tick, snapshot, hash)), Some(prev)) => Some((
+                snapshot.as_slice(),
+                SegmentStart {
+                    previous_core_sha256: hex(&prev.core.content_hash()),
+                    tick: *tick,
+                    state_hash: hex(hash),
+                    snapshot_sha256: sha256_hex(snapshot),
+                },
+            )),
+            _ => None,
+        };
+        let core = RunCore::record(
+            wasm,
+            &sub,
+            start,
+            (Some(end), end_hash),
+            inputs,
+            config.clone(),
+        )?;
+        segments.push(Segment {
+            core,
+            snapshot: from.as_ref().map(|(_, s, _)| s.clone()),
+        });
+        from = cuts.get(&end).map(|(s, h)| (end, s.clone(), *h));
+    }
+    Ok(segments)
+}
+
+/// Replays one segment alone and checks it like [`replay_record`]: a later
+/// segment restores `snapshot`, which must be the one its core names (by
+/// SHA-256, checked before anything runs) and must restore to the core's
+/// start tick and state hash. The first segment takes no snapshot.
+pub fn replay_segment(
+    wasm: &[u8],
+    core: &RunCore,
+    snapshot: Option<&[u8]>,
+    config: DriverConfig,
+    running_vm_commit: &str,
+) -> Result<Outcome, RecordError> {
+    check_runnable(wasm, core, running_vm_commit)?;
+    let start = match (&core.segment, snapshot) {
+        (None, None) => return replay_record(wasm, core, config, running_vm_commit),
+        (None, Some(_)) => {
+            return Err(RecordError::Invalid(
+                "the first segment starts from init and takes no snapshot".into(),
+            ))
+        }
+        (Some(_), None) => {
+            return Err(RecordError::Invalid(
+                "a later segment needs the snapshot it starts from".into(),
+            ))
+        }
+        (Some(s), Some(bytes)) => {
+            let actual = sha256_hex(bytes);
+            if actual != s.snapshot_sha256 {
+                return Err(RecordError::Invalid(format!(
+                    "snapshot sha256 {actual} is not the segment's {}",
+                    s.snapshot_sha256
+                )));
+            }
+            (bytes, s)
+        }
+    };
+    let log = unhex(&core.vcil_log)?;
+    let expected: BTreeMap<u64, &str> = core
+        .checkpoints
+        .iter()
+        .map(|c| (c.tick, c.state_hash.as_str()))
+        .collect();
+    let config = with_recorded_grant(wasm, config, core)?;
+    replay_checked(wasm, core, &log, Some(start), &expected, config)
+}
+
+/// Checks a chain of segment cores without running anything: it starts at
+/// `init`; each later segment names the previous core's address and starts
+/// at its last checkpoint, tick and state hash; and every segment records
+/// the same module, ABI, compiler, VM, seed, parameters, checkpoint cadence
+/// and grant.
+pub fn verify_chain(cores: &[RunCore]) -> Result<(), RecordError> {
+    let Some(first) = cores.first() else {
+        return Err(RecordError::Invalid("an empty chain".into()));
+    };
+    if first.segment.is_some() {
+        return Err(RecordError::Invalid(
+            "a chain starts with a segment that starts from init".into(),
+        ));
+    }
+    for (i, pair) in cores.windows(2).enumerate() {
+        let (prev, next) = (&pair[0], &pair[1]);
+        let n = i + 1;
+        let Some(s) = &next.segment else {
+            return Err(RecordError::Invalid(format!(
+                "segment {n} does not name the segment before it"
+            )));
+        };
+        let address = hex(&prev.content_hash());
+        if s.previous_core_sha256 != address {
+            return Err(RecordError::Invalid(format!(
+                "segment {n} names previous core {}, the segment before it is {address}",
+                s.previous_core_sha256
+            )));
+        }
+        match prev.checkpoints.last() {
+            Some(c) if c.tick == s.tick && c.state_hash == s.state_hash => {}
+            _ => {
+                return Err(RecordError::Checkpoint {
+                    tick: s.tick,
+                    recorded: s.state_hash.clone(),
+                    actual: format!("not segment {}'s last checkpoint", n - 1),
+                })
+            }
+        }
+        #[allow(clippy::type_complexity)]
+        fn same(
+            c: &RunCore,
+        ) -> (
+            &String,
+            &Option<String>,
+            &AbiRef,
+            &String,
+            &String,
+            &Option<String>,
+            &BTreeMap<String, String>,
+            u64,
+            &Option<Vec<String>>,
+        ) {
+            (
+                &c.module_sha256,
+                &c.dol_source_sha256,
+                &c.abi,
+                &c.compiler,
+                &c.vm_commit,
+                &c.seed,
+                &c.parameters,
+                c.checkpoint_every,
+                &c.capabilities,
+            )
+        }
+        if same(prev) != same(next) {
+            return Err(RecordError::Invalid(format!(
+                "segment {n} does not run the same module, VM and settings as the segment before it"
+            )));
+        }
     }
     Ok(())
 }
