@@ -215,6 +215,13 @@ pub struct WorldHost {
     requests: HandleTable<AssetRequest>,
     worlds: HashMap<[u8; 32], Vec<u8>>,
     rules: Vec<String>,
+    /// The families a `dol.capabilities.v1` manifest leaves granted (RFC
+    /// 0008 §9), when the module carries one. Every other family is Denied,
+    /// and each refused call is queued in `refusals`.
+    norm_grant: Option<HashSet<Family>>,
+    /// World ABI function indices refused by `norm_grant` since the driver
+    /// last took them, in call order.
+    refusals: Vec<u32>,
 }
 
 impl WorldHost {
@@ -238,6 +245,8 @@ impl WorldHost {
             assets: HashMap::new(),
             worlds: HashMap::new(),
             rules: Vec::new(),
+            norm_grant: None,
+            refusals: Vec::new(),
         }
     }
 
@@ -273,10 +282,44 @@ impl WorldHost {
         }
     }
 
+    /// Applies a manifest's effective grant (RFC 0008 §9): only `granted`
+    /// families (and `world.core.v1`) stay usable; every other family reads
+    /// as Denied, and each call to it is queued as a refusal.
+    pub fn set_norm_grant(&mut self, granted: impl IntoIterator<Item = Family>) {
+        self.norm_grant = Some(granted.into_iter().collect());
+    }
+
+    /// Whether a manifest's grant leaves `family` out.
+    pub fn norm_denies(&self, family: Family) -> bool {
+        family != Family::Core
+            && self
+                .norm_grant
+                .as_ref()
+                .is_some_and(|g| !g.contains(&family))
+    }
+
+    /// [`Self::gate`] for the world ABI function at `index`: a call that a
+    /// manifest's grant refuses is queued for a `norm_refusal` event.
+    pub fn gate_call(&mut self, caps: &CapabilitySet, family: Family, index: u32) -> Status<()> {
+        let r = self.gate(caps, family);
+        if r.is_err() && self.norm_denies(family) {
+            self.refusals.push(index);
+        }
+        r
+    }
+
+    /// Takes the refusals queued since the last call.
+    pub fn take_refusals(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.refusals)
+    }
+
     /// Effective §11.1 state of `family` under the grants in `caps`.
     /// The embedder changes grants only between guest calls (Wasmtime
     /// gives it no store access during one), which is the §11.3 boundary.
     pub fn capability_state(&self, caps: &CapabilitySet, family: Family) -> CapState {
+        if self.norm_denies(family) {
+            return CapState::Denied;
+        }
         effective_state(
             family,
             family.vm_implements(),
