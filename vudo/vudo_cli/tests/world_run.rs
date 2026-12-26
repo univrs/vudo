@@ -366,36 +366,95 @@ fn dol_world_build_error_names_the_reason_and_line() {
     );
 }
 
-/// A copy of the Principle 2 room (a DOL world with sound and recorded
-/// commands), so `vudo test` never writes into the repo.
-fn principle_two(tmp: &Path) -> PathBuf {
-    let src = repo().join("demos/principle-two");
-    let dst = tmp.join("principle-two");
-    for dir in ["", "vendor", "scripts", "logs"] {
-        fs::create_dir_all(dst.join(dir)).unwrap();
-        for e in fs::read_dir(src.join(dir)).unwrap() {
+/// Copies a demo room into `tmp`, so `vudo test` never writes into the repo.
+fn room(tmp: &Path, name: &str) -> PathBuf {
+    fn copy(src: &Path, dst: &Path) {
+        fs::create_dir_all(dst).unwrap();
+        for e in fs::read_dir(src).unwrap() {
             let e = e.unwrap();
-            if e.file_type().unwrap().is_file() {
-                fs::copy(e.path(), dst.join(dir).join(e.file_name())).unwrap();
+            if e.file_type().unwrap().is_dir() {
+                copy(&e.path(), &dst.join(e.file_name()));
+            } else {
+                fs::copy(e.path(), dst.join(e.file_name())).unwrap();
             }
         }
     }
+    let dst = tmp.join(name);
+    copy(&repo().join("demos").join(name), &dst);
     dst
 }
 
+/// Every demo room with a vudo.toml (the Principle rooms: DOL worlds whose
+/// goldens the browser runners reach too).
+fn rooms_with_goldens() -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(repo().join("demos"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.join("vudo.toml").is_file())
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
 #[test]
-fn principle_two_reaches_the_browser_goldens_from_scripts_and_recorded_logs() {
-    // The VM reaches the browser host's goldens from each narrative's input
-    // script, and from logs the browser recorded (RFC 0010 §3.5: the acts
-    // are kind 4 command records, fed back on replay).
-    let tmp = TempDir::new().unwrap();
-    let p = principle_two(tmp.path());
-    let out = ok(
-        &vudo(&["test"], &p, tmp.path()),
-        "vudo test (principle-two)",
-    );
-    assert!(out.contains("7 passed, 0 failed"), "{out}");
-    assert!(out.contains("golden feeling-replay"), "{out}");
+fn every_demo_room_passes_its_vm_goldens() {
+    // The VUDO VM reaches each room's vudo.toml goldens, which each room's
+    // run.mjs checks against the browser host's (golden.json).
+    let names = rooms_with_goldens();
+    for want in ["principle-one", "principle-two", "principle-zero"] {
+        assert!(
+            names.iter().any(|n| n == want),
+            "{want} lost its vudo.toml: {names:?}"
+        );
+    }
+    for name in &names {
+        let tmp = TempDir::new().unwrap();
+        let p = room(tmp.path(), name);
+        let toml = fs::read_to_string(p.join("vudo.toml")).unwrap();
+        let cases = toml.matches("[[test.golden]]").count();
+        assert!(cases > 0, "{name}: vudo.toml has no [[test.golden]]");
+        let out = ok(
+            &vudo(&["test"], &p, tmp.path()),
+            &format!("vudo test ({name})"),
+        );
+        assert!(
+            out.contains(&format!("{cases} passed, 0 failed, {cases} total")),
+            "{name}: expected {cases} goldens:\n{out}"
+        );
+    }
+}
+
+#[test]
+fn every_demo_room_fails_on_a_changed_golden() {
+    // Negative oracle: the first golden's state hash with one digit changed
+    // must fail `vudo test`, naming that golden, in every room.
+    for name in rooms_with_goldens() {
+        let tmp = TempDir::new().unwrap();
+        let p = room(tmp.path(), &name);
+        let path = p.join("vudo.toml");
+        let toml = fs::read_to_string(&path).unwrap();
+        let at = toml.find("state_hash = \"").expect("a state_hash") + 14;
+        let digit = if toml.as_bytes()[at] == b'0' {
+            "1"
+        } else {
+            "0"
+        };
+        let golden = toml[..at]
+            .rsplit("name = \"")
+            .next()
+            .and_then(|r| r.split('"').next())
+            .unwrap()
+            .to_string();
+        fs::write(&path, format!("{}{digit}{}", &toml[..at], &toml[at + 1..])).unwrap();
+        let o = vudo(&["test"], &p, tmp.path());
+        let t = text(&o);
+        assert!(!o.status.success(), "{name}: must fail:\n{t}");
+        assert!(
+            t.contains(&format!("golden {golden} ")) && t.contains("FAILED"),
+            "{name}:\n{t}"
+        );
+    }
 }
 
 #[test]
@@ -403,7 +462,7 @@ fn principle_two_replay_of_a_changed_command_diverges() {
     // Negative oracle: one recorded command's subject changed by one, and the
     // replay must refuse at that command's tick, not reach a hash.
     let tmp = TempDir::new().unwrap();
-    let p = principle_two(tmp.path());
+    let p = room(tmp.path(), "principle-two");
     let mut log = fs::read(p.join("logs/retune.vcil")).unwrap();
     let at = (48..log.len())
         .step_by(32)
