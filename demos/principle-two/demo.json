@@ -1,0 +1,23 @@
+{
+  "id": "principle-two",
+  "title": "Principle 2: orbits that sing",
+  "summary": "Meaning manifests where life, being and change meet. Four lights orbit a sun at simple ratios; each sounds a note as it crosses the top, so one ratio is rhythm and pitch. Written in DOL on the music libraries.",
+  "spirit": "principle-two",
+  "phase": "P5",
+  "rfc": [
+    "\u00a73.5",
+    "\u00a711.2",
+    "\u00a714"
+  ],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 85,
+  "tags": [
+    "principles",
+    "dol",
+    "rules",
+    "sound",
+    "music",
+    "rfc-0010"
+  ]
+}

@@ -1,0 +1,17 @@
+name = "principle_two"
+version = { major = 0, minor = 1, patch = 0 }
+author = "126a7b4e7c4594d3d50068dabf8448e53b7c2076ba6dd114fcd06892ea0b948c"
+description = "A room for Principle 2: four lights orbit a sun at simple ratios, each sounding a note as it crosses the top"
+abi = "vudo_world_v1"
+capabilities = ["world_time", "world_input", "world_render", "world_sound"]
+
+[resources]
+fuel = 50_000_000
+
+[world]
+exports = ["init", "tick", "frame", "state_hash_ptr", "world_tick", "world_tick_us"]
+fixed_hz = 60
+
+[presentation]
+summary = "Meaning manifests where life, being and change meet"
+tags = ["world", "dol", "principle", "design", "sound"]

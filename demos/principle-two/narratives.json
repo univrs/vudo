@@ -1,0 +1,16 @@
+{
+  "format": "principle-two-narratives/1",
+  "note": "Each narrative is a recorded session: frames at 60 Hz, and the world's buttons clicked before a frame (1280x720 surface). A button press is an act: one command, applied at the next tick.",
+  "buttons": {
+    "retune2": [767, 161], "retune3": [767, 205], "drift3": [973, 205], "retune4": [767, 249],
+    "calmer": [767, 293], "excited": [973, 293], "troubled": [767, 337], "settled": [973, 337],
+    "still": [767, 381], "heart": [973, 381]
+  },
+  "narratives": [
+    { "name": "the-chord-holds", "says": "A simple ratio holds a form: a major chord, its figure closed.", "frames": 600, "at": {} },
+    { "name": "a-comma-drifts", "says": "Drift the fifth by a comma: the rule breaks, then settle it back.", "frames": 600, "at": { "120": ["drift3"], "420": ["drift3"] } },
+    { "name": "feeling", "says": "From tenderness to joy, then through calm into sadness.", "frames": 900, "at": { "60": ["excited"], "90": ["excited"], "120": ["excited"], "300": ["calmer"], "330": ["calmer"], "360": ["calmer"], "390": ["calmer"], "420": ["troubled"], "450": ["troubled"], "480": ["troubled"], "510": ["troubled"] } },
+    { "name": "retune", "says": "Retune each light in turn: the chord changes, the form follows.", "frames": 600, "at": { "60": ["retune2"], "180": ["retune3"], "300": ["retune4"] } },
+    { "name": "still-the-world", "says": "No motion, no sound: still the world, then let it move again.", "frames": 600, "at": { "200": ["still"], "400": ["still"] } }
+  ]
+}

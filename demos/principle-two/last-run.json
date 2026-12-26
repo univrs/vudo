@@ -1,0 +1,149 @@
+{
+  "runner": "demos/principle-two/run.mjs",
+  "ok": true,
+  "node": "v22.22.0",
+  "passed": 26,
+  "total": 26,
+  "wasm": {
+    "sha256": "3f4126a5c158b112cd6b5108d0b45ebd0124255f076120256e9366352c4883a6",
+    "bytes": 24774
+  },
+  "golden": {
+    "tick": 599,
+    "expected": "9792aa197aa7c4436f8bf0f7c3932f06e2c488f49d8e230b0449de4113f58048",
+    "actual": "9792aa197aa7c4436f8bf0f7c3932f06e2c488f49d8e230b0449de4113f58048"
+  },
+  "checks": [
+    {
+      "name": "drift vendor/principle_two.dol",
+      "ok": true,
+      "detail": "sha256 5dd1cb0417cf19a3a4b45a9cf99567fc679351ce7210a347f4898da0f1a566f0"
+    },
+    {
+      "name": "drift univrs-dol:worlds/apps/principle_two.dol",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/principle_two.wasm",
+      "ok": true,
+      "detail": "sha256 3f4126a5c158b112cd6b5108d0b45ebd0124255f076120256e9366352c4883a6"
+    },
+    {
+      "name": "the wasm was built from the vendored source",
+      "ok": true,
+      "detail": "principle_two.dol"
+    },
+    {
+      "name": "the world declares its tick length",
+      "ok": true,
+      "detail": "16667 µs"
+    },
+    {
+      "name": "the-chord-holds: golden state and sound",
+      "ok": true,
+      "detail": "9792aa197aa7 @ 599, 40 sound events abba05d651d6"
+    },
+    {
+      "name": "a-comma-drifts: golden state and sound",
+      "ok": true,
+      "detail": "84b5cf0b82ed @ 599, 40 sound events 524911ab5ea8"
+    },
+    {
+      "name": "feeling: golden state and sound",
+      "ok": true,
+      "detail": "0a82417e95dd @ 899, 137 sound events 46fb627ca5d2"
+    },
+    {
+      "name": "retune: golden state and sound",
+      "ok": true,
+      "detail": "da0356e91a24 @ 599, 39 sound events d5df944abb13"
+    },
+    {
+      "name": "still-the-world: golden state and sound",
+      "ok": true,
+      "detail": "99e200760002 @ 599, 28 sound events 93276cd17c19"
+    },
+    {
+      "name": "the same narrative sounds the same",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the chord: root, major third, fifth, octave",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the chord: no rule breaks",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the heart beats on every beat (90 bpm)",
+      "ok": true,
+      "detail": "14 beats in 10 s"
+    },
+    {
+      "name": "every note falls inside its tick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drift: the rule breaks every tick while a comma off",
+      "ok": true,
+      "detail": "ticks 121…420 (300)"
+    },
+    {
+      "name": "drift: the fifth sounds 3/2 × 81/80, then 3/2 again",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "feeling: joy is faster than tenderness",
+      "ok": true,
+      "detail": "15 notes in ticks 130…299 vs 9 at rest"
+    },
+    {
+      "name": "feeling: sadness turns the third minor (6/5)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "feeling: every act is in the narrative",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "retune: 4/3, 5/3 and 1/1 follow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "still: no motion, no sound",
+      "ok": true,
+      "detail": "0 notes while still"
+    },
+    {
+      "name": "still: the rule never breaks",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawing denied: same state and sound",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "one more act changes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "20,000 frames with acts: no trap, still singing",
+      "ok": true,
+      "detail": "915 notes"
+    }
+  ],
+  "timestamp": "2026-12-26T02:53:40Z"
+}

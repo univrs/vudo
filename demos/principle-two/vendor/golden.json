@@ -1,0 +1,45 @@
+{
+  "note": "Reached by the browser world host (demos/_shared). The VUDO VM (`vudo test`) must reach the same state hashes; its goldens are added when the VM runs sound-recording worlds.",
+  "dol": "univrs/dol 932c461d (feat/principle-two-world, on main 68546e81)",
+  "source": "principle_two.dol",
+  "source_sha256": "5dd1cb0417cf19a3a4b45a9cf99567fc679351ce7210a347f4898da0f1a566f0",
+  "wasm": "principle_two.wasm",
+  "wasm_sha256": "3f4126a5c158b112cd6b5108d0b45ebd0124255f076120256e9366352c4883a6",
+  "narratives": [
+    {
+      "name": "the-chord-holds",
+      "tick": 599,
+      "state_hash": "9792aa197aa7c4436f8bf0f7c3932f06e2c488f49d8e230b0449de4113f58048",
+      "sound_count": 40,
+      "sound_sha256": "abba05d651d641f6fc2a19dbfa4fa2968aea2fa6971c6ca25eb569aa7231706a"
+    },
+    {
+      "name": "a-comma-drifts",
+      "tick": 599,
+      "state_hash": "84b5cf0b82ed470b41784bb438544f976e6930a780f99bfb02039b9a8a340911",
+      "sound_count": 40,
+      "sound_sha256": "524911ab5ea8f1fcdaf5e278db3fa8f9fe8f86a2b64eb205b2abd882f024c67e"
+    },
+    {
+      "name": "feeling",
+      "tick": 899,
+      "state_hash": "0a82417e95ddc088c4c1e72d0620d3200bd0e7e24a2834d88ed361acc9c9ae84",
+      "sound_count": 137,
+      "sound_sha256": "46fb627ca5d2d6bbed849aa0234318dd475a6ddc1e30081757255e0729220f5f"
+    },
+    {
+      "name": "retune",
+      "tick": 599,
+      "state_hash": "da0356e91a2452104ce46e6f135cd87f9250377d46090d214ddede3d8ef321dd",
+      "sound_count": 39,
+      "sound_sha256": "d5df944abb13f2425e4ab880243acbd0a828f5d6d5749551614cca729a4ce9ed"
+    },
+    {
+      "name": "still-the-world",
+      "tick": 599,
+      "state_hash": "99e200760002f6448366f92a8bf9caf2e8f9dbed64950c2f68a2d10dd6ad6345",
+      "sound_count": 28,
+      "sound_sha256": "93276cd17c194247b1f84d60f0cd9670edbba40fea6b24941b79e81d201b881a"
+    }
+  ]
+}
