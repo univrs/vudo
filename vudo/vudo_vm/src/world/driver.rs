@@ -7,6 +7,14 @@
 //! clock, feeds scripted input, replays the guest's own `VCIL` kernel-input
 //! log, and reads the committed state hash.
 //!
+//! Streaming log (RFC 0010 §3): when the guest exports
+//! `input_log_drain(count)`, the driver drains the guest's VCIL log after
+//! `init()`, every `frame()` and every `tick()` (replay ticks included),
+//! keeping the drained records itself, so the guest's window never fills.
+//! [`WorldDriver::input_log`] still returns the whole narrative: the drained
+//! records followed by the guest's current window, under the guest's latest
+//! header with `record_count` covering both.
+//!
 //! Determinism contract (RFC 0004 §2.6): the state hash does not depend on
 //! rendering. By default the driver runs with `world.render.v1`
 //! UNAVAILABLE ([`DriverConfig::render`] = false), exactly like a node, and
@@ -334,6 +342,7 @@ fn grant_name(f: Family) -> &'static str {
         Family::Storage => "world_storage",
         Family::Identity => "world_identity",
         Family::Network => "world_network",
+        Family::Sound => "world_sound",
     }
 }
 
@@ -456,6 +465,9 @@ pub struct WorldDriver {
     initialized: bool,
     fuel: u64,
     event_source: Option<EventSource>,
+    /// Records drained from the guest's log (RFC 0010 §3); `None` until the
+    /// first drain, and always for a guest without `input_log_drain`.
+    drained: Option<Vec<u8>>,
 }
 
 impl WorldDriver {
@@ -554,6 +566,7 @@ impl WorldDriver {
             initialized: false,
             fuel: 0,
             event_source: None,
+            drained: None,
         })
     }
 
@@ -589,6 +602,7 @@ impl WorldDriver {
         // An init that commits a tick (the runtime Spirits commit tick 1)
         // records at it; one that commits none records at tick 0.
         self.after_commit(None)?;
+        self.drain_log()?;
         Ok(r)
     }
 
@@ -701,6 +715,7 @@ impl WorldDriver {
         if before.is_some() {
             self.after_commit(before)?;
         }
+        self.drain_log()?;
         Ok(r)
     }
 
@@ -714,6 +729,7 @@ impl WorldDriver {
         if before.is_some() {
             self.after_commit(before)?;
         }
+        self.drain_log()?;
         Ok(r)
     }
 
@@ -853,14 +869,60 @@ impl WorldDriver {
         })
     }
 
-    /// A copy of the guest's `VCIL` log (`input_log_ptr/len`), if exported.
+    /// The world's `VCIL` log, if the guest exports `input_log_ptr/len`:
+    /// the records drained so far (RFC 0010 §3) followed by the guest's
+    /// current window, under the guest's latest header with `record_count`
+    /// covering both. Without draining this is the guest's log as it is.
     pub fn input_log(&mut self) -> Result<Option<Vec<u8>>, DriverError> {
+        let Some(mut window) = self.guest_log()? else {
+            return Ok(None);
+        };
+        let Some(drained) = self.drained.as_ref().filter(|d| !d.is_empty()) else {
+            return Ok(Some(window));
+        };
+        let in_window = vcil_records(&window)?.len();
+        let total = u32::try_from(drained.len() / 32 + in_window)
+            .map_err(|_| DriverError::Input("VCIL narrative exceeds 2^32 records".into()))?;
+        window[8..12].copy_from_slice(&total.to_le_bytes());
+        let mut log = Vec::with_capacity(window.len() + drained.len());
+        log.extend_from_slice(&window[..VCIL_HEADER]);
+        log.extend_from_slice(drained);
+        log.extend_from_slice(&window[VCIL_HEADER..]);
+        Ok(Some(log))
+    }
+
+    /// The guest's own log window (`input_log_ptr/len`), if exported.
+    fn guest_log(&mut self) -> Result<Option<Vec<u8>>, DriverError> {
         if !self.info.has("input_log_ptr") || !self.info.has("input_log_len") {
             return Ok(None);
         }
         let p = self.call_i32("input_log_ptr", &[])?;
         let n = self.call_i32("input_log_len", &[])?;
         Ok(Some(self.read_memory(p, n as u32 as usize)?))
+    }
+
+    /// RFC 0010 §3.2: keeps the records in the guest's window and tells the
+    /// guest to drop them. A no-op for a guest without `input_log_drain`.
+    /// A refused drain is an error: the records would otherwise be read
+    /// twice or lost.
+    fn drain_log(&mut self) -> Result<(), DriverError> {
+        if !self.info.has("input_log_drain") {
+            return Ok(());
+        }
+        let Some(window) = self.guest_log()? else {
+            return Ok(());
+        };
+        let count = vcil_records(&window)?.len();
+        if count == 0 {
+            return Ok(());
+        }
+        self.drained
+            .get_or_insert_with(Vec::new)
+            .extend_from_slice(&window[VCIL_HEADER..]);
+        let n =
+            i32::try_from(count).map_err(|_| DriverError::Input("VCIL window too large".into()))?;
+        self.call_status("input_log_drain", &[Val::I32(n)])?;
+        Ok(())
     }
 
     /// The guest's `render_status()` (status of its last render-family

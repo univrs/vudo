@@ -815,6 +815,8 @@ pub enum Capability {
     WorldIdentity,
     /// `world.network.v1`: world definition resolution
     WorldNetwork,
+    /// `world.sound.v1` (RFC 0010): playback of recorded sound events.
+    WorldSound,
 }
 
 impl Capability {
@@ -844,6 +846,7 @@ impl Capability {
             Capability::WorldStorage,
             Capability::WorldIdentity,
             Capability::WorldNetwork,
+            Capability::WorldSound,
         ]
     }
 }
@@ -874,6 +877,7 @@ impl fmt::Display for Capability {
             Capability::WorldStorage => "world_storage",
             Capability::WorldIdentity => "world_identity",
             Capability::WorldNetwork => "world_network",
+            Capability::WorldSound => "world_sound",
         };
         write!(f, "{}", s)
     }
@@ -907,6 +911,7 @@ impl FromStr for Capability {
             "world_storage" => Ok(Capability::WorldStorage),
             "world_identity" => Ok(Capability::WorldIdentity),
             "world_network" => Ok(Capability::WorldNetwork),
+            "world_sound" => Ok(Capability::WorldSound),
             _ => Err(ManifestError::ParseError(format!(
                 "Unknown capability: {}",
                 s
@@ -1398,7 +1403,7 @@ per_fuel_cost = 1
     #[test]
     fn test_capability_all() {
         let all = Capability::all();
-        assert_eq!(all.len(), 23);
+        assert_eq!(all.len(), 24);
     }
 
     #[test]
@@ -1768,6 +1773,7 @@ tags = ["spatial"]
             (Capability::WorldStorage, "world_storage"),
             (Capability::WorldIdentity, "world_identity"),
             (Capability::WorldNetwork, "world_network"),
+            (Capability::WorldSound, "world_sound"),
         ];
         for (cap, name) in expected.clone() {
             assert_eq!(cap.to_string(), name);

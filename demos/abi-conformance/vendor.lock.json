@@ -1,7 +1,7 @@
 {
   "source_repo": "univrs-dol",
   "source_branch": "detached",
-  "source_commit": "b40b2001f9674c4f1c15795adedb71beec0fbaee",
+  "source_commit": "add4b9c272e605fef7ee0d8b5041baadca13d3b9",
   "note": "SHA-256 of each vendored file. The runner fails if a vendored copy or the sibling univrs-dol source drifts from this lock. Re-vendoring is a deliberate, reviewed change.",
   "files": [
     {
@@ -12,17 +12,17 @@
     {
       "vendored": "vendor/vudo-world-v1.toml",
       "source": "worlds/abi/vudo-world-v1.toml",
-      "sha256": "43959a7753afb8039ddd358d5986f69658761f33ac0887c3e40d6182970b012d"
+      "sha256": "710c4d499312026840ed8d04e82308891c64b8ae81276fa8e7421a0cb7bf46c7"
     },
     {
       "vendored": "vendor/counter.wasm",
       "source": "worlds/spirits/counter-rule/counter.wasm",
-      "sha256": "3b8fa42cb11ad349ebd8744c1ae1d171c6d0a052801de05a25c34c7667d0071b"
+      "sha256": "b76de2a99c6680550708a936e6e8c542dc034d1730871e345c2d7d56ef6a9ce3"
     },
     {
       "vendored": "vendor/counter-ok.wasm",
       "source": "worlds/spirits/counter-rule/counter-ok.wasm",
-      "sha256": "561bac5e85f5a4d6c53afd671837304441737c89e34257a159d839f3c995c313"
+      "sha256": "9b98445eaeff65e0731eba0e3f1152cb72a03d0eda3f20c7d14f30711884cfcb"
     }
   ]
 }

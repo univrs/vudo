@@ -91,6 +91,9 @@ export const FAMILIES = Object.freeze([
   { name: 'world.storage.v1', query: 'world.storage', implemented: false },
   { name: 'world.identity.v1', query: 'world.identity', implemented: false },
   { name: 'world.network.v1', query: 'world.network', implemented: true },
+  // RFC 0010: no imports; a host plays the sound events a world records.
+  // Implemented once the player wires _shared/sound.js in.
+  { name: 'world.sound.v1', query: 'world.sound', implemented: false },
 ]);
 
 /**

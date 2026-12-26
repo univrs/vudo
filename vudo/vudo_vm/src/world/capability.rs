@@ -42,11 +42,13 @@ pub enum Family {
     Identity,
     /// `world.network.v1`.
     Network,
+    /// `world.sound.v1` (RFC 0010): playback of recorded sound events.
+    Sound,
 }
 
 impl Family {
     /// All families, in ABI TOML order.
-    pub const ALL: [Family; 9] = [
+    pub const ALL: [Family; 10] = [
         Family::Core,
         Family::Time,
         Family::Input,
@@ -56,6 +58,7 @@ impl Family {
         Family::Storage,
         Family::Identity,
         Family::Network,
+        Family::Sound,
     ];
 
     /// The name passed to `host_capability_query` (no version suffix).
@@ -70,6 +73,7 @@ impl Family {
             Family::Storage => "world.storage",
             Family::Identity => "world.identity",
             Family::Network => "world.network",
+            Family::Sound => "world.sound",
         }
     }
 
@@ -97,15 +101,20 @@ impl Family {
             Family::Storage => CapabilityType::WorldStorage,
             Family::Identity => CapabilityType::WorldIdentity,
             Family::Network => CapabilityType::WorldNetwork,
+            Family::Sound => CapabilityType::WorldSound,
         })
     }
 
     /// Whether the VUDO VM implements the family.
     ///
     /// Same answer as the native reference host: physics and identity are
-    /// registered but not implemented; storage has no v1 functions yet.
+    /// registered but not implemented; storage has no v1 functions yet; the
+    /// VM plays no sound (browser hosts do, RFC 0010 §6).
     pub fn vm_implements(self) -> bool {
-        !matches!(self, Family::Physics | Family::Storage | Family::Identity)
+        !matches!(
+            self,
+            Family::Physics | Family::Storage | Family::Identity | Family::Sound
+        )
     }
 }
 
