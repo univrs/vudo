@@ -237,7 +237,7 @@ fn serves_the_player_host_and_project_wasm_on_loopback() {
     assert_eq!(j["wasm"]["url"], "spirit.wasm");
     assert_eq!(
         j["wasm"]["sha256"],
-        "7784b74bf7be93d5166fe29bcab1eb5901d7be3197dac0a19f8bffd02dec9f81"
+        "d73cf64e45fb429c98a3735739156ee5b1f8eaec69d9685349f624d8f97e299b"
     );
     assert_eq!(j["fixed_hz"], 60);
     assert_eq!(
