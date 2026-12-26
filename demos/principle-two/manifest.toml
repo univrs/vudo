@@ -6,7 +6,7 @@ abi = "vudo_world_v1"
 capabilities = ["world_time", "world_input", "world_render", "world_sound"]
 
 [resources]
-fuel = 50_000_000
+fuel = 64_000_000 # the first frame() takes about 52M in the VUDO VM
 
 [world]
 exports = ["init", "tick", "frame", "state_hash_ptr", "world_tick", "world_tick_us"]

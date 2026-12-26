@@ -1,11 +1,11 @@
 {
   "source_repo": "univrs-dol",
-  "source_commit": "dd0385ed0f3accda668e8b2352a19790ec711b9e",
+  "source_commit": "2591fc405927f9e460f8037d9a99adcb6817de80",
   "files": [
     {
       "vendored": "vendor/principle_two.dol",
       "source": "worlds/apps/principle_two.dol",
-      "sha256": "5dd1cb0417cf19a3a4b45a9cf99567fc679351ce7210a347f4898da0f1a566f0"
+      "sha256": "2055bd9f251835a73e1d53fc297710de625850581f8720b556303c6ada433d00"
     }
   ],
   "source_branch": "main"

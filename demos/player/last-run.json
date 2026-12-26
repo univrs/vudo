@@ -59,7 +59,7 @@
     {
       "name": "[run] script reaches its golden",
       "ok": true,
-      "detail": "b4bffdcbd52d42c1 @ tick 634 · 18 ms"
+      "detail": "b4bffdcbd52d42c1 @ tick 634 · 20 ms"
     },
     {
       "name": "[run] batches of 7 + presentation frame() == golden",
@@ -74,7 +74,7 @@
     {
       "name": "[scripted-session] script reaches its golden",
       "ok": true,
-      "detail": "b4bffdcbd52d42c1 @ tick 634 · 8 ms"
+      "detail": "b4bffdcbd52d42c1 @ tick 634 · 11 ms"
     },
     {
       "name": "[scripted-session] batches of 7 + presentation frame() == golden",
@@ -162,5 +162,5 @@
       "detail": "first dt 16666"
     }
   ],
-  "timestamp": "2026-12-26T04:06:20Z"
+  "timestamp": "2026-12-26T04:48:32Z"
 }

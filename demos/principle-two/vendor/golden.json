@@ -1,10 +1,10 @@
 {
-  "note": "Reached by the browser world host (demos/_shared). The VUDO VM (`vudo test`) must reach the same state hashes; its goldens are added when the VM runs sound-recording worlds.",
-  "dol": "univrs/dol 932c461d (feat/principle-two-world, on main 68546e81)",
+  "note": "Reached by the browser world host (demos/_shared) and by the VUDO VM: vudo.toml holds the same goldens, from each narrative's script and from two recorded logs, and vudo_cli's world_run tests run `vudo test` on it. Sound hashes are checked in the browser only.",
+  "dol": "univrs/dol 2591fc40 (main, dol#187: acts are recorded commands)",
   "source": "principle_two.dol",
-  "source_sha256": "5dd1cb0417cf19a3a4b45a9cf99567fc679351ce7210a347f4898da0f1a566f0",
+  "source_sha256": "2055bd9f251835a73e1d53fc297710de625850581f8720b556303c6ada433d00",
   "wasm": "principle_two.wasm",
-  "wasm_sha256": "3f4126a5c158b112cd6b5108d0b45ebd0124255f076120256e9366352c4883a6",
+  "wasm_sha256": "a8689cd5b7306338fa02faa0329441a540d64e68f7b166ca551f2ac4676228a4",
   "narratives": [
     {
       "name": "the-chord-holds",
