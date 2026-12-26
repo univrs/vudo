@@ -303,6 +303,7 @@ fn world_cap_name(c: CapabilityType) -> Option<&'static str> {
         CapabilityType::WorldStorage => "world_storage",
         CapabilityType::WorldIdentity => "world_identity",
         CapabilityType::WorldNetwork => "world_network",
+        CapabilityType::WorldSound => "world_sound",
         _ => return None,
     })
 }

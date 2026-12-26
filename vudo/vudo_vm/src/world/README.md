@@ -16,7 +16,7 @@ The VM tests read that copy:
 
 All 83 shared fixtures pass. The differences below cannot be observed through the fixtures:
 
-1. **Policy comes from the existing `CapabilitySet`.** There is no separate world policy object. Each deniable family maps to one `CapabilityType` (`WorldTime`, `WorldInput`, `WorldRender`, `WorldPhysics`, `WorldAsset`, `WorldStorage`, `WorldIdentity`, `WorldNetwork`), appended to the enum so existing grant signatures are unchanged. The decision is derived as follows:
+1. **Policy comes from the existing `CapabilitySet`.** There is no separate world policy object. Each deniable family maps to one `CapabilityType` (`WorldTime`, `WorldInput`, `WorldRender`, `WorldPhysics`, `WorldAsset`, `WorldStorage`, `WorldIdentity`, `WorldNetwork`, `WorldSound`), appended to the enum so existing grant signatures are unchanged. The decision is derived as follows:
 
    | grants | decision |
    |--------|----------|

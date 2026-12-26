@@ -31,6 +31,7 @@ export const SCRIPT_FORMAT = 'vudo-world-script/1';
 export const CAPABILITY_FAMILY = Object.freeze({
   world_time: 'world.time', world_input: 'world.input', world_render: 'world.render', world_physics: 'world.physics',
   world_asset: 'world.asset', world_storage: 'world.storage', world_identity: 'world.identity', world_network: 'world.network',
+  world_sound: 'world.sound',
 });
 
 /**

@@ -586,6 +586,7 @@ fn to_capability_type(cap: &Capability) -> CapabilityType {
         Capability::WorldStorage => CapabilityType::WorldStorage,
         Capability::WorldIdentity => CapabilityType::WorldIdentity,
         Capability::WorldNetwork => CapabilityType::WorldNetwork,
+        Capability::WorldSound => CapabilityType::WorldSound,
     }
 }
 
