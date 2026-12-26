@@ -96,6 +96,7 @@ pub const ASSETS: &[(&str, &[u8])] = &[
     asset!("_shared/gpu-webgl2.js"),
     asset!("_shared/inspector.js"),
     asset!("_shared/timeline.js"),
+    asset!("_shared/sound.js"),
 ];
 
 /// The embedded file a URL path maps to, as (`demos/` path, bytes).
