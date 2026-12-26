@@ -365,3 +365,58 @@ fn dol_world_build_error_names_the_reason_and_line() {
         "no line {line}: {err}"
     );
 }
+
+/// A copy of the Principle 2 room (a DOL world with sound and recorded
+/// commands), so `vudo test` never writes into the repo.
+fn principle_two(tmp: &Path) -> PathBuf {
+    let src = repo().join("demos/principle-two");
+    let dst = tmp.join("principle-two");
+    for dir in ["", "vendor", "scripts", "logs"] {
+        fs::create_dir_all(dst.join(dir)).unwrap();
+        for e in fs::read_dir(src.join(dir)).unwrap() {
+            let e = e.unwrap();
+            if e.file_type().unwrap().is_file() {
+                fs::copy(e.path(), dst.join(dir).join(e.file_name())).unwrap();
+            }
+        }
+    }
+    dst
+}
+
+#[test]
+fn principle_two_reaches_the_browser_goldens_from_scripts_and_recorded_logs() {
+    // The VM reaches the browser host's goldens from each narrative's input
+    // script, and from logs the browser recorded (RFC 0010 §3.5: the acts
+    // are kind 4 command records, fed back on replay).
+    let tmp = TempDir::new().unwrap();
+    let p = principle_two(tmp.path());
+    let out = ok(
+        &vudo(&["test"], &p, tmp.path()),
+        "vudo test (principle-two)",
+    );
+    assert!(out.contains("7 passed, 0 failed"), "{out}");
+    assert!(out.contains("golden feeling-replay"), "{out}");
+}
+
+#[test]
+fn principle_two_replay_of_a_changed_command_diverges() {
+    // Negative oracle: one recorded command's subject changed by one, and the
+    // replay must refuse at that command's tick, not reach a hash.
+    let tmp = TempDir::new().unwrap();
+    let p = principle_two(tmp.path());
+    let mut log = fs::read(p.join("logs/retune.vcil")).unwrap();
+    let at = (48..log.len())
+        .step_by(32)
+        .find(|&at| u16::from_le_bytes([log[at + 8], log[at + 9]]) == 4)
+        .expect("a kind 4 command record");
+    let tick = u64::from_le_bytes(log[at..at + 8].try_into().unwrap());
+    log[at + 12] += 1;
+    fs::write(p.join("logs/retune.vcil"), &log).unwrap();
+    let o = vudo(&["run", "--replay", "logs/retune.vcil"], &p, tmp.path());
+    let t = text(&o);
+    assert!(!o.status.success(), "must fail:\n{t}");
+    assert!(
+        t.contains(&format!("replay diverged: at tick {tick}")),
+        "{t}"
+    );
+}

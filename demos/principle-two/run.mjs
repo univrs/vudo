@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { checkVendored } from '../_shared/vendor-check.mjs';
 import { sha256, hex } from '../_shared/sha256.js';
-import { play, world, TICK_US } from './room.js';
+import { play, replay, scriptOf, world, TICK_US } from './room.js';
 
 const at = (/** @type {string} */ f) => new URL(f, import.meta.url);
 const golden = JSON.parse(readFileSync(at('vendor/golden.json'), 'utf8'));
@@ -90,6 +90,57 @@ check('the same narrative sounds the same', again.sound.sha256 === ran.feeling.s
 const base = book.narratives[0];
 check('drawing denied: same state and sound', (await play(bytes, base, book.buttons, { render: 'denied' })).hash === ran['the-chord-holds'].hash);
 check('one more act changes it', (await play(bytes, base, book.buttons, { extra: 'heart' })).hash !== ran['the-chord-holds'].hash);
+
+// RFC 0010 §3.5: a narrative's own log replays it. A fresh world, the log
+// through set_replay, tick() only: the same state, the same log byte for
+// byte (sound included), with no frame and no input.
+const COMMAND = 4;
+const same = (/** @type {Uint8Array} */ a, /** @type {Uint8Array} */ b) => a.length === b.length && a.every((v, i) => v === b[i]);
+for (const n of book.narratives) {
+  const live = ran[n.name];
+  const r = await replay(bytes, live.log);
+  check(`${n.name}: replays from its log`, r.status === 0 && r.tick === live.tick && r.hash === live.hash && same(r.log, live.log) && r.sound.sha256 === live.sound.sha256,
+    r.status === 0 ? `${r.hash.slice(0, 12)} @ ${r.tick}, log ${r.log.length} B ${same(r.log, live.log) ? '=' : '≠'}` : `set_replay -> ${r.status}`);
+}
+{
+  // The acts are in the log: change one recorded command and the replay goes elsewhere.
+  const live = ran.retune;
+  const log = live.log.slice();
+  const d = new DataView(log.buffer);
+  let at = 48;
+  while (at < log.length && d.getUint16(at + 8, true) !== COMMAND) at += 32;
+  const found = at < log.length;
+  if (found) d.setUint32(at + 12, d.getUint32(at + 12, true) + 1, true);
+  const r = found ? await replay(bytes, log) : { status: -1 };
+  check('replay: a changed command changes the outcome', found && r.status === 0 && r.hash !== live.hash, found ? `command at tick ${Number(d.getBigUint64(at, true))}` : 'no command record');
+}
+{
+  // A log with a gap between input ticks is refused, with no change (§3.5).
+  const live = ran['the-chord-holds'];
+  const d = new DataView(live.log.buffer, live.log.byteOffset);
+  let at = 48 + 32 * 10;
+  while (d.getUint16(at + 8, true) & 0x8000) at += 32;
+  const gap = new Uint8Array(live.log.length - 32);
+  gap.set(live.log.subarray(0, at)); gap.set(live.log.subarray(at + 32), at);
+  new DataView(gap.buffer).setUint32(8, (gap.length - 48) / 32, true);
+  check('replay: a log with a gap is refused', (await replay(bytes, gap)).status === -2);
+}
+
+// The VUDO VM's goldens (vudo.toml, checked by `vudo test` in vudo_cli's
+// world_run tests) read the same sessions: each script is its narrative,
+// each log is what the browser records today, each golden is golden.json's.
+{
+  const toml = readFileSync(at('vudo.toml'), 'utf8');
+  const cases = [...toml.matchAll(/\[\[test\.golden\]\]\s*name = "([^"]+)"\s*(script|replay) = "([^"]+)"\s*tick = (\d+)\s*state_hash = "([0-9a-f]{64})"/g)];
+  let agree = cases.length >= book.narratives.length;
+  for (const [, name, how, file, tick, hash] of cases) {
+    const g = golden.narratives.find((/** @type {any} */ x) => x.name === name.replace(/-replay$/, ''));
+    agree &&= !!g && Number(tick) === g.tick && hash === g.state_hash;
+    if (how === 'script') agree &&= readFileSync(at(file), 'utf8') === JSON.stringify(scriptOf(book.narratives.find((/** @type {any} */ x) => x.name === name), book.buttons)) + '\n';
+    else agree &&= same(new Uint8Array(readFileSync(at(file))), ran[g.name].log);
+  }
+  check('vudo.toml: the same goldens, scripts and logs', agree, `${cases.length} cases`);
+}
 
 // RFC 0003 M5: a tick or frame allocates nothing, so a long run never traps.
 {

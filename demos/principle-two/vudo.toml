@@ -1,0 +1,55 @@
+# The VUDO VM reaches the browser world host's goldens (vendor/golden.json):
+# every narrative from its input script, and two from the VCIL v3 log the
+# browser recorded (RFC 0010 §3.5: the acts are kind 4 command records).
+# run.mjs checks that these equal golden.json, the scripts equal
+# narratives.json and the logs are what the browser records today.
+
+[build]
+# Build with ./build.sh in a univrs-dol checkout (the source uses worlds/lib).
+track = "dol"
+output = "vendor/principle_two.wasm"
+
+[run]
+script = "scripts/the-chord-holds.script.json"
+
+[[test.golden]]
+name = "the-chord-holds"
+script = "scripts/the-chord-holds.script.json"
+tick = 599
+state_hash = "9792aa197aa7c4436f8bf0f7c3932f06e2c488f49d8e230b0449de4113f58048"
+
+[[test.golden]]
+name = "a-comma-drifts"
+script = "scripts/a-comma-drifts.script.json"
+tick = 599
+state_hash = "84b5cf0b82ed470b41784bb438544f976e6930a780f99bfb02039b9a8a340911"
+
+[[test.golden]]
+name = "feeling"
+script = "scripts/feeling.script.json"
+tick = 899
+state_hash = "0a82417e95ddc088c4c1e72d0620d3200bd0e7e24a2834d88ed361acc9c9ae84"
+
+[[test.golden]]
+name = "retune"
+script = "scripts/retune.script.json"
+tick = 599
+state_hash = "da0356e91a2452104ce46e6f135cd87f9250377d46090d214ddede3d8ef321dd"
+
+[[test.golden]]
+name = "still-the-world"
+script = "scripts/still-the-world.script.json"
+tick = 599
+state_hash = "99e200760002f6448366f92a8bf9caf2e8f9dbed64950c2f68a2d10dd6ad6345"
+
+[[test.golden]]
+name = "feeling-replay"
+replay = "logs/feeling.vcil"
+tick = 899
+state_hash = "0a82417e95ddc088c4c1e72d0620d3200bd0e7e24a2834d88ed361acc9c9ae84"
+
+[[test.golden]]
+name = "retune-replay"
+replay = "logs/retune.vcil"
+tick = 599
+state_hash = "da0356e91a2452104ce46e6f135cd87f9250377d46090d214ddede3d8ef321dd"

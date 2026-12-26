@@ -2,11 +2,11 @@
   "runner": "demos/principle-two/run.mjs",
   "ok": true,
   "node": "v22.22.0",
-  "passed": 26,
-  "total": 26,
+  "passed": 34,
+  "total": 34,
   "wasm": {
-    "sha256": "3f4126a5c158b112cd6b5108d0b45ebd0124255f076120256e9366352c4883a6",
-    "bytes": 24774
+    "sha256": "a8689cd5b7306338fa02faa0329441a540d64e68f7b166ca551f2ac4676228a4",
+    "bytes": 27530
   },
   "golden": {
     "tick": 599,
@@ -17,7 +17,7 @@
     {
       "name": "drift vendor/principle_two.dol",
       "ok": true,
-      "detail": "sha256 5dd1cb0417cf19a3a4b45a9cf99567fc679351ce7210a347f4898da0f1a566f0"
+      "detail": "sha256 2055bd9f251835a73e1d53fc297710de625850581f8720b556303c6ada433d00"
     },
     {
       "name": "drift univrs-dol:worlds/apps/principle_two.dol",
@@ -27,7 +27,7 @@
     {
       "name": "drift vendor/principle_two.wasm",
       "ok": true,
-      "detail": "sha256 3f4126a5c158b112cd6b5108d0b45ebd0124255f076120256e9366352c4883a6"
+      "detail": "sha256 a8689cd5b7306338fa02faa0329441a540d64e68f7b166ca551f2ac4676228a4"
     },
     {
       "name": "the wasm was built from the vendored source",
@@ -140,10 +140,50 @@
       "detail": ""
     },
     {
+      "name": "the-chord-holds: replays from its log",
+      "ok": true,
+      "detail": "9792aa197aa7 @ 599, log 20496 B ="
+    },
+    {
+      "name": "a-comma-drifts: replays from its log",
+      "ok": true,
+      "detail": "84b5cf0b82ed @ 599, log 30160 B ="
+    },
+    {
+      "name": "feeling: replays from its log",
+      "ok": true,
+      "detail": "0a82417e95dd @ 899, log 33552 B ="
+    },
+    {
+      "name": "retune: replays from its log",
+      "ok": true,
+      "detail": "da0356e91a24 @ 599, log 20560 B ="
+    },
+    {
+      "name": "still-the-world: replays from its log",
+      "ok": true,
+      "detail": "99e200760002 @ 599, log 20176 B ="
+    },
+    {
+      "name": "replay: a changed command changes the outcome",
+      "ok": true,
+      "detail": "command at tick 61"
+    },
+    {
+      "name": "replay: a log with a gap is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vudo.toml: the same goldens, scripts and logs",
+      "ok": true,
+      "detail": "7 cases"
+    },
+    {
       "name": "20,000 frames with acts: no trap, still singing",
       "ok": true,
       "detail": "915 notes"
     }
   ],
-  "timestamp": "2026-12-26T04:07:03Z"
+  "timestamp": "2026-12-26T04:49:22Z"
 }
