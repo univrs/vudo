@@ -342,6 +342,7 @@ fn grant_name(f: Family) -> &'static str {
         Family::Storage => "world_storage",
         Family::Identity => "world_identity",
         Family::Network => "world_network",
+        Family::Sound => "world_sound",
     }
 }
 
