@@ -1,0 +1,140 @@
+{
+  "runner": "demos/sound/run.mjs",
+  "node": "v22.22.0",
+  "passed": 26,
+  "total": 26,
+  "ok": true,
+  "checks": [
+    {
+      "name": "drain: whole narrative kept, though the window holds 16",
+      "ok": true,
+      "detail": "count 92 dropped 0"
+    },
+    {
+      "name": "drain: the window is empty after init() and every frame()",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drain: tick() drains too",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drain: the narrative is byte-identical to an undrained log",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drain: a record made between calls comes last in the narrative",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "listeners: every record exactly once, in order (drain: works)",
+      "ok": true,
+      "detail": "92 records in 21 batches"
+    },
+    {
+      "name": "listeners: every record exactly once, in order (drain: none)",
+      "ok": true,
+      "detail": "92 records in 21 batches"
+    },
+    {
+      "name": "keepLog off (/play): drains, keeps nothing, never fills",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no drain export: today's behaviour (window fills, rest dropped)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a refused drain throws, not a silent loss",
+      "ok": true,
+      "detail": "input_log_drain(2) -> -2"
+    },
+    {
+      "name": "restore() restarts the narrative",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sound hash: other records don't count",
+      "ok": true,
+      "detail": "98915adb8f47d1cb"
+    },
+    {
+      "name": "sound hash: one millihertz or the order changes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "silent before start(), but definitions are kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "start() creates and resumes the AudioContext",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "note time: anchor + lookahead, then (tick − anchor_tick)·tick_us + offset",
+      "ok": true,
+      "detail": "10.102000 10.150001"
+    },
+    {
+      "name": "timbre 2 is a sawtooth at v0/1000 Hz",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "envelope: 0 → peak by attack, → sustain by decay, held, → 0 after release",
+      "ok": true,
+      "detail": "set 0.00@0.000, ramp 1.00@0.010, ramp 0.50@0.030, set 0.50@0.100, ramp 0.00@0.130"
+    },
+    {
+      "name": "the source stops after length + release",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "timbre 4 is noise",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a note on an undefined voice is silent",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a note already in the past is dropped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "after a long gap: no burst, and the anchor moves so the next note is on time",
+      "ok": true,
+      "detail": "late 2, next at +0.080 s"
+    },
+    {
+      "name": "no tick length (or out of range): no sound, no AudioContext",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the host never changes the records it is fed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "end to end: a draining world sings through SoundHost",
+      "ok": true,
+      "detail": "notes 30, played 30, late 0"
+    }
+  ],
+  "timestamp": "2026-12-26T01:09:05Z"
+}

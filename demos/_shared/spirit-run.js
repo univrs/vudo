@@ -28,6 +28,9 @@ import { WorldHost, CapabilityPolicy, ManualClock, defaultConfig, linkCheck, STA
 import { sha256, hex } from './sha256.js';
 
 const S = STATUS;
+/** VCIL header and record sizes (worlds/spirits/runtime/README.md). */
+export const VCIL_HEADER = 48;
+export const VCIL_RECORD = 32;
 
 /** §3.5 constants. */
 export const LOOP = Object.freeze({ HZ: 60, FIXED_DT_MS: 1000 / 60, CLAMP_MS: 250, MAX_CATCHUP: 4 });
@@ -162,7 +165,25 @@ export class SpiritRun {
     /** @type {Map<number, number>} frame status -> count */
     this.frameStatuses = new Map();
     this.frames = 0;
+    // Streaming log (RFC 0010 §3). After init(), every tick() and every
+    // frame() the run hands each new VCIL record to its listeners once, and
+    // drains a guest that exports input_log_drain(count).
+    /** Keep drained records, so kernelLog() is the whole narrative. /play may turn this off. */
+    this.keepLog = true;
+    /** @type {Uint8Array[]} records drained so far (headers stripped) */
+    this.drained = [];
+    this.drainedBytes = 0;
+    /** Records of the current window already handed to listeners (guests that don't drain). */
+    this.seenRecords = 0;
+    /** @type {((records: Uint8Array) => void)[]} */
+    this.recordListeners = [];
   }
+
+  /**
+   * Calls `f` with each batch of new VCIL records (32 bytes each, no header),
+   * in log order, every record exactly once. @param {(records: Uint8Array) => void} f
+   */
+  onRecords(f) { this.recordListeners.push(f); }
 
   get logging() { return this.phase !== 'idle'; }
 
@@ -247,13 +268,16 @@ export class SpiritRun {
 
   init() {
     this.tickIndex = 0;
-    return this.enter('init', () => /** @type {any} */ (this.exports.init)());
+    const s = this.enter('init', () => /** @type {any} */ (this.exports.init)());
+    this.drainLog();
+    return s;
   }
 
   /** One authoritative tick (host-driven). */
   tick() {
     if (!this.replay) this.log.trace.push('T');
     const s = this.enter('tick', () => /** @type {any} */ (this.exports.tick)());
+    this.drainLog();
     this.tickIndex++;
     this.lastTickStatus = s;
     if (s !== S.SUCCESS) this.failedTicks++;
@@ -268,6 +292,7 @@ export class SpiritRun {
   frame(alpha = 0) {
     if (!this.replay) this.log.trace.push('F');
     const s = this.enter('frame', () => /** @type {any} */ (this.exports.frame)(alphaQ16(alpha)));
+    this.drainLog();
     this.frames++;
     this.lastFrameStatus = s;
     this.frameStatuses.set(s, (this.frameStatuses.get(s) ?? 0) + 1);
@@ -287,12 +312,49 @@ export class SpiritRun {
     return typeof f === 'function' ? f() : this.lastFrameStatus;
   }
 
-  /** Copy of the guest's own kernel-input log (VCIL), or null. */
+  /**
+   * The world's kernel-input log (VCIL), or null: the records drained so far
+   * (RFC 0010 §3) followed by the guest's current window, under the guest's
+   * latest header with record_count covering both. Without draining this is
+   * a copy of the guest's own log.
+   */
   kernelLog() {
+    const w = this.kernelWindow();
+    if (!w || !this.drainedBytes) return w;
+    const out = new Uint8Array(w.length + this.drainedBytes);
+    out.set(w.subarray(0, VCIL_HEADER));
+    let at = VCIL_HEADER;
+    for (const d of this.drained) { out.set(d, at); at += d.length; }
+    out.set(w.subarray(VCIL_HEADER), at);
+    new DataView(out.buffer).setUint32(8, (out.length - VCIL_HEADER) / VCIL_RECORD, true);
+    return out;
+  }
+
+  /** Copy of the guest's own log window (input_log_ptr/len), or null. */
+  kernelWindow() {
     const x = /** @type {any} */ (this.exports);
     if (typeof x.input_log_ptr !== 'function' || typeof x.input_log_len !== 'function') return null;
     const p = x.input_log_ptr() >>> 0, n = x.input_log_len() >>> 0;
     return new Uint8Array(/** @type {WebAssembly.Memory} */ (x.memory).buffer).slice(p, p + n);
+  }
+
+  /**
+   * RFC 0010 §3.2: hands the window's new records to the listeners, keeps
+   * them (keepLog), and tells a guest with input_log_drain to drop them. A
+   * refused drain throws: the records would be read twice or lost.
+   */
+  drainLog() {
+    const w = this.kernelWindow();
+    if (!w || w.length < VCIL_HEADER) return;
+    const count = (w.length - VCIL_HEADER) / VCIL_RECORD;
+    const fresh = w.subarray(VCIL_HEADER + VCIL_RECORD * Math.min(this.seenRecords, count));
+    if (fresh.length) for (const f of this.recordListeners) f(fresh);
+    if (!this.has('input_log_drain')) { this.seenRecords = count; return; }
+    if (count === 0) return;
+    if (this.keepLog) { this.drained.push(w.slice(VCIL_HEADER)); this.drainedBytes += w.length - VCIL_HEADER; }
+    const s = this.call('input_log_drain', count);
+    if (s !== S.SUCCESS) throw new Error(`input_log_drain(${count}) -> ${s}`);
+    this.seenRecords = 0;
   }
 
   // ----- P5 world exports (optional; see demos/README.md "World Spirits") --
@@ -328,7 +390,10 @@ export class SpiritRun {
   /** restore(len) from scratch: the guest's status. @param {Uint8Array} bytes */
   restore(bytes) {
     this.writeScratch(bytes);
-    return this.call('restore', bytes.length);
+    const s = this.call('restore', bytes.length);
+    // A restored guest's log restarts after the restored tick.
+    if (s === S.SUCCESS) { this.drained = []; this.drainedBytes = 0; this.seenRecords = 0; }
+    return s;
   }
 
   /** set_replay(len): later tick() calls consume this VCIL log. @param {Uint8Array} vcil */

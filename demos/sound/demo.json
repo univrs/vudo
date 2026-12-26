@@ -1,0 +1,12 @@
+{
+  "id": "sound",
+  "title": "Sound host (world.sound.v1)",
+  "summary": "How a browser host plays the sound a world records: envelope, voice and note events from the world's own log, scheduled on the Web Audio clock. The world never hears back, so silence changes nothing.",
+  "spirit": null,
+  "phase": "P5",
+  "rfc": ["§3.5"],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 90,
+  "tags": ["sound", "web-audio", "streaming-log", "rfc-0010"]
+}
