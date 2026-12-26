@@ -242,7 +242,7 @@ mod tests {
         b.extend(b"host_caps");
         b.push(0x82);
         b.push(0x6e);
-        b.extend(b"world.sound.v1");
+        b.extend(b"world.smell.v1");
         b.push(0x6d);
         b.extend(b"world.time.v1");
         let m = CapabilityManifest::parse(&b).unwrap();
