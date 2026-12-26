@@ -25,11 +25,21 @@ use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::driver::{DriverConfig, DriverError, Outcome, WorldDriver, EVENT_BIT, VCIL_HEADER};
+use super::capability::Family;
+use super::driver::{
+    local_grants, DriverConfig, DriverError, Outcome, WorldDriver, WorldModuleInfo, EVENT_BIT,
+    VCIL_HEADER,
+};
 use super::MODULE;
 
 /// The core's schema tag. A new tag is a new schema; old cores keep theirs.
 pub const CORE_SCHEMA: &str = "vudo.run.core/1";
+/// The tag of a core that carries any field added after `/1`: today
+/// `capabilities` (RFC 0008 §9); RFC 0010's sound and segment fields join
+/// it. A core that sets none of them stays `/1`, byte for byte, so its
+/// address does not change, and a host that knows only `/1` refuses a `/2`
+/// core by its tag.
+pub const CORE_SCHEMA_V2: &str = "vudo.run.core/2";
 /// The envelope's format tag.
 pub const RECORD_FORMAT: &str = "vudo.run.record/1";
 
@@ -180,6 +190,12 @@ pub struct RunCore {
     /// otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fork: Option<ForkPoint>,
+    /// The families the module's `dol.capabilities.v1` manifest left
+    /// granted (RFC 0008 §9), as sorted ABI names (`world.time.v1`);
+    /// absent for a module without one. A replay or fork runs with exactly
+    /// this grant, so it meets the same refusals. Makes the core `/2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<Vec<String>>,
 }
 
 /// What a host supplies to record a run.
@@ -239,8 +255,9 @@ impl RunCore {
                 state_hash: out.state_hash_hex(),
             });
         }
-        Ok(Self {
-            schema: CORE_SCHEMA.into(),
+        let capabilities = driver.norm_grant();
+        let mut core = Self {
+            schema: String::new(),
             dol_source_sha256: inputs.dol_source.as_deref().map(sha256_hex),
             module_sha256: sha256_hex(wasm),
             abi: running_abi(),
@@ -265,7 +282,20 @@ impl RunCore {
             observables: Vec::new(),
             checked_by: Vec::new(),
             fork: None,
-        })
+            capabilities,
+        };
+        core.schema = core.schema_for().into();
+        Ok(core)
+    }
+
+    /// The schema tag this core's fields call for: `/2` when it carries a
+    /// field added after `/1`, else `/1`.
+    pub fn schema_for(&self) -> &'static str {
+        if self.capabilities.is_some() {
+            CORE_SCHEMA_V2
+        } else {
+            CORE_SCHEMA
+        }
     }
 
     /// The canonical JSON the content address is computed over.
@@ -277,10 +307,17 @@ impl RunCore {
     pub fn from_json(bytes: &[u8]) -> Result<Self, RecordError> {
         let core: Self =
             serde_json::from_slice(bytes).map_err(|e| RecordError::Invalid(e.to_string()))?;
-        if core.schema != CORE_SCHEMA {
+        if core.schema != CORE_SCHEMA && core.schema != CORE_SCHEMA_V2 {
             return Err(RecordError::Invalid(format!(
                 "unknown core schema {}",
                 core.schema
+            )));
+        }
+        if core.schema != core.schema_for() {
+            return Err(RecordError::Invalid(format!(
+                "a {} core must be tagged {}",
+                core.schema,
+                core.schema_for()
             )));
         }
         Ok(core)
@@ -323,7 +360,55 @@ pub fn replay_record(
             }
         }
     }
+    let config = with_recorded_grant(wasm, config, core)?;
     replay_checked(wasm, core, &log, &expected, config)
+}
+
+/// `config` with exactly the world-family grant `core` recorded (RFC 0008
+/// §9): a replay or fork meets the run's refusals, whatever the replaying
+/// host would grant. A module with a manifest needs a recorded grant, and
+/// a recorded grant needs a module with a manifest.
+fn with_recorded_grant(
+    wasm: &[u8],
+    mut config: DriverConfig,
+    core: &RunCore,
+) -> Result<DriverConfig, RecordError> {
+    let manifest = WorldModuleInfo::inspect(wasm)?.manifest.is_some();
+    let names =
+        match (&core.capabilities, manifest) {
+            (None, false) => return Ok(config),
+            (Some(names), true) => names,
+            (None, true) => return Err(RecordError::Invalid(
+                "the module carries a dol.capabilities.v1 manifest, but the record has no grant"
+                    .into(),
+            )),
+            (Some(_), false) => return Err(RecordError::Invalid(
+                "the record has a grant, but the module carries no dol.capabilities.v1 manifest"
+                    .into(),
+            )),
+        };
+    let mut types = Vec::new();
+    for name in names {
+        let ty = Family::from_name(name)
+            .filter(|f| name.ends_with(".v1") && *f != Family::Core)
+            .and_then(Family::capability_type)
+            .ok_or_else(|| RecordError::Invalid(format!("unknown granted family {name}")))?;
+        types.push(ty);
+    }
+    for f in Family::ALL {
+        if let Some(ty) = f.capability_type() {
+            config.capabilities.grants.remove(&ty);
+        }
+    }
+    for (ty, grants) in local_grants(&types).grants {
+        config
+            .capabilities
+            .grants
+            .entry(ty)
+            .or_default()
+            .extend(grants);
+    }
+    Ok(config)
 }
 
 /// Refuses a record from another VM commit, module or ABI before anything
@@ -427,6 +512,7 @@ pub fn fork_run(
     running_vm_commit: &str,
 ) -> Result<RunCore, RecordError> {
     check_runnable(wasm, parent, running_vm_commit)?;
+    let config = with_recorded_grant(wasm, config, parent)?;
     let at = spec.at_tick;
     let Some(start) = parent.checkpoints.iter().find(|c| c.tick == at) else {
         return Err(RecordError::Invalid(format!(

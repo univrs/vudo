@@ -28,6 +28,7 @@ pub mod guest;
 pub mod handles;
 pub mod host;
 pub mod linker;
+pub mod manifest;
 pub mod record;
 pub mod records;
 pub mod status;
@@ -40,6 +41,7 @@ pub use driver::{
 pub use host::{
     AssetSource, Clock, InputEvent, ManualClock, RecordedPacket, Surface, WorldConfig, WorldHost,
 };
+pub use manifest::CapabilityManifest;
 
 /// Import module name.
 pub const MODULE: &str = "vudo_world_v1";

@@ -35,3 +35,17 @@ The function-by-function behaviour is the same as in the native host README:
 - `world.storage.v1` is REGISTERED;
 - the GPU functions are headless fakes that copy and validate;
 - assets and worlds come from in-memory stores that the embedder seeds through `HostState::world`.
+
+## Host norms (RFC 0008 §9, roadmap V4)
+
+A module that carries a `dol.capabilities.v1` custom section (`manifest.rs`) runs with the intersection of its `host_caps` and the host's grants:
+
+- **Loading.** A family outside that grant does not make the module fail to load. It reads as DENIED, and its calls return `CAPABILITY_DENIED`.
+- **Refusal events.** After each `init()`, `frame()` and `tick()`, and before the log drains, the driver records one `norm_refusal` (0x8003) for each (committed tick, refused function):
+  - aux is the status, as its low 16 bits (0xFFFF);
+  - subject is the function's index in the ABI TOML (`linker::index`).
+- **Fuel and validity window.** `fuel_max` caps the fuel budget. `[nbf, exp]` is checked only when `DriverConfig::now_unix` is set, which means live runs.
+- **Replay** feeds the original run's refusals back from the log, as it does input. A replay only drives `tick()`, so it makes none of the calls a live `frame()` made. The state hashes still check the run.
+- **Run records.** The record carries the grant (`capabilities`), which makes its core `vudo.run.core/2`. A replay or fork runs with exactly that grant.
+
+A module without the section keeps the load-time refusal.
