@@ -1,0 +1,12 @@
+{
+  "source_repo": "univrs-dol",
+  "source_commit": "821ac81a5e57f65f21b061c90460e340aa3a922a",
+  "files": [
+    {
+      "vendored": "vendor/orrery_choir.dol",
+      "source": "worlds/apps/orrery_choir.dol",
+      "sha256": "6f85944c22d7f6f03c616f64d19bd5f8e5c45caa8236f3b6bc23e636574264b9"
+    }
+  ],
+  "source_branch": "main"
+}

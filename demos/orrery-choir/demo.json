@@ -1,0 +1,23 @@
+{
+  "id": "orrery-choir",
+  "title": "Principle 2: the Orrery Choir",
+  "summary": "Bodies in four sections orbit a sun in 3D. Each sounds a note and a light as it passes the front; a chord progression retunes them every two bars. Mood and acts reshape the music. Written in DOL.",
+  "spirit": "orrery-choir",
+  "phase": "P5",
+  "rfc": [
+    "\u00a73.5",
+    "\u00a711.2",
+    "\u00a714"
+  ],
+  "entry": "index.html",
+  "runner": "run.mjs",
+  "order": 86,
+  "tags": [
+    "principles",
+    "dol",
+    "sound",
+    "music",
+    "3d",
+    "rfc-0010"
+  ]
+}

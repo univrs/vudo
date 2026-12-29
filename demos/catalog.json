@@ -275,6 +275,37 @@
       }
     },
     {
+      "id": "orrery-choir",
+      "title": "Principle 2: the Orrery Choir",
+      "summary": "Bodies in four sections orbit a sun in 3D. Each sounds a note and a light as it passes the front; a chord progression retunes them every two bars. Mood and acts reshape the music. Written in DOL.",
+      "spirit": "orrery-choir",
+      "phase": "P5",
+      "rfc": [
+        "§3.5",
+        "§11.2",
+        "§14"
+      ],
+      "entry": "index.html",
+      "runner": "run.mjs",
+      "order": 86,
+      "tags": [
+        "principles",
+        "dol",
+        "sound",
+        "music",
+        "3d",
+        "rfc-0010"
+      ],
+      "path": "orrery-choir/",
+      "last_run": {
+        "status": "pass",
+        "timestamp": null,
+        "passed": 33,
+        "total": 33,
+        "node": "v22.22.0"
+      }
+    },
+    {
       "id": "sound",
       "title": "Sound host (world.sound.v1)",
       "summary": "How a browser host plays the sound a world records: envelope, voice and note events from the world's own log, scheduled on the Web Audio clock. The world never hears back, so silence changes nothing.",

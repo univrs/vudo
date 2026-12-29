@@ -1,0 +1,183 @@
+{
+  "runner": "demos/orrery-choir/run.mjs",
+  "ok": true,
+  "node": "v22.22.0",
+  "passed": 33,
+  "total": 33,
+  "wasm": {
+    "sha256": "528042fd35b0094ca220ae5d265cfee1004b246b1185b328701e4134ab4c34f0",
+    "bytes": 28817
+  },
+  "golden": {
+    "tick": 1289,
+    "expected": "473bc386cefa9333c4822b2fb388dc304b53fa218ef044828fbf7c6c6eb2cfab",
+    "actual": "473bc386cefa9333c4822b2fb388dc304b53fa218ef044828fbf7c6c6eb2cfab"
+  },
+  "checks": [
+    {
+      "name": "drift vendor/orrery_choir.dol",
+      "ok": true,
+      "detail": "sha256 6f85944c22d7f6f03c616f64d19bd5f8e5c45caa8236f3b6bc23e636574264b9"
+    },
+    {
+      "name": "drift univrs-dol:worlds/apps/orrery_choir.dol",
+      "ok": true,
+      "detail": "matches lock"
+    },
+    {
+      "name": "drift vendor/orrery_choir.wasm",
+      "ok": true,
+      "detail": "sha256 528042fd35b0094ca220ae5d265cfee1004b246b1185b328701e4134ab4c34f0"
+    },
+    {
+      "name": "the wasm was built from the vendored source",
+      "ok": true,
+      "detail": "orrery_choir.dol"
+    },
+    {
+      "name": "the world declares its tick length",
+      "ok": true,
+      "detail": "16667 µs"
+    },
+    {
+      "name": "the-progression-turns: golden state and sound",
+      "ok": true,
+      "detail": "473bc386cefa @ 1289, 560 sound events c23f7ba11517"
+    },
+    {
+      "name": "tenderness-to-joy: golden state and sound",
+      "ok": true,
+      "detail": "80716e2baad0 @ 899, 593 sound events 0bd870f3d47a"
+    },
+    {
+      "name": "into-sadness: golden state and sound",
+      "ok": true,
+      "detail": "164e27de7126 @ 1289, 576 sound events dfe22b22e7e8"
+    },
+    {
+      "name": "the-full-choir: golden state and sound",
+      "ok": true,
+      "detail": "52fca420defa @ 1499, 1800 sound events 5acd8dc71cb7"
+    },
+    {
+      "name": "still-the-world: golden state and sound",
+      "ok": true,
+      "detail": "8baa9f8af548 @ 899, 245 sound events 0b8973f52714"
+    },
+    {
+      "name": "the same narrative sounds the same",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the progression: the bass walks I V vi IV I",
+      "ok": true,
+      "detail": "110000 165000 183333 146667 110000"
+    },
+    {
+      "name": "the progression: no rule breaks",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "every note falls inside its tick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "joy: more notes than tenderness",
+      "ok": true,
+      "detail": "389 notes in ticks 300…899 vs 259 at rest"
+    },
+    {
+      "name": "joy: every act is in the narrative",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sadness: the pads take the minor third (6/5)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sadness: the bass walks i VI III VII",
+      "ok": true,
+      "detail": "110000 176000 132000 198000"
+    },
+    {
+      "name": "full choir: never more than 64 notes a tick",
+      "ok": true,
+      "detail": "at most 64"
+    },
+    {
+      "name": "full choir: the melody thins, and says so",
+      "ok": true,
+      "detail": "4 ticks, 16 notes dropped"
+    },
+    {
+      "name": "full choir: harmony and caps hold",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "still: no motion, no sound",
+      "ok": true,
+      "detail": "0 notes while still"
+    },
+    {
+      "name": "still: the rule never breaks",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "drawing denied: same state and sound",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "one more act changes it",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the-progression-turns: replays from its log",
+      "ok": true,
+      "detail": "473bc386cefa @ 1289, log 59216 B ="
+    },
+    {
+      "name": "tenderness-to-joy: replays from its log",
+      "ok": true,
+      "detail": "80716e2baad0 @ 899, log 47920 B ="
+    },
+    {
+      "name": "into-sadness: replays from its log",
+      "ok": true,
+      "detail": "164e27de7126 @ 1289, log 59824 B ="
+    },
+    {
+      "name": "the-full-choir: replays from its log",
+      "ok": true,
+      "detail": "52fca420defa @ 1499, log 106640 B ="
+    },
+    {
+      "name": "still-the-world: replays from its log",
+      "ok": true,
+      "detail": "8baa9f8af548 @ 899, log 36720 B ="
+    },
+    {
+      "name": "replay: a changed command changes the outcome",
+      "ok": true,
+      "detail": "command at tick 60"
+    },
+    {
+      "name": "vudo.toml: the same goldens, scripts and logs",
+      "ok": true,
+      "detail": "7 cases"
+    },
+    {
+      "name": "20,000 frames with acts: no trap, still singing",
+      "ok": true,
+      "detail": "8066 notes"
+    }
+  ]
+}

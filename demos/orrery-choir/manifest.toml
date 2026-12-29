@@ -1,0 +1,17 @@
+name = "orrery_choir"
+version = { major = 0, minor = 1, patch = 0 }
+author = "126a7b4e7c4594d3d50068dabf8448e53b7c2076ba6dd114fcd06892ea0b948c"
+description = "The Orrery Choir: bodies in four sections orbit a sun in 3D, each sounding a note and a light as it passes the front, retuned every two bars by a chord progression"
+abi = "vudo_world_v1"
+capabilities = ["world_time", "world_input", "world_render", "world_sound"]
+
+[resources]
+fuel = 64_000_000
+
+[world]
+exports = ["init", "tick", "frame", "state_hash_ptr", "world_tick", "world_tick_us"]
+fixed_hz = 60
+
+[presentation]
+summary = "Meaning manifests where life, being and change meet: a choir of orbits"
+tags = ["world", "dol", "principle", "design", "sound", "music", "3d"]
