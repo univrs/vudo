@@ -449,6 +449,20 @@ impl Sandbox {
         let mut config = Config::new();
         config.consume_fuel(true);
 
+        // Deterministic execution, so a replay reaches the same bits on any
+        // host (roadmap V9):
+        // - every NaN a float op produces is the canonical quiet NaN, not a
+        //   CPU-dependent payload or sign;
+        // - relaxed SIMD (whose results may differ by CPU) is refused at
+        //   load; no Spirit uses it. Should it be enabled later, its
+        //   deterministic lowering is already selected;
+        // - linear memory is initialized by copying the data segments, never
+        //   by copy-on-write mapping of the module image.
+        config.cranelift_nan_canonicalization(true);
+        config.wasm_relaxed_simd(false);
+        config.relaxed_simd_deterministic(true);
+        config.memory_init_cow(false);
+
         // Set memory limits
         config.max_wasm_stack(2 * 1024 * 1024); // 2 MB stack
 
@@ -756,6 +770,11 @@ impl Sandbox {
         instance
             .get_memory(&mut self.store, "memory")
             .ok_or_else(|| SandboxError::RuntimeError("guest exports no memory".to_string()))
+    }
+
+    /// The fuel left in the store, if metering is on.
+    pub fn remaining_fuel(&self) -> Option<u64> {
+        self.store.get_fuel().ok()
     }
 
     /// Sets the remaining fuel to exactly `fuel` (per-call metering).
