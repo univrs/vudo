@@ -1,0 +1,55 @@
+# The VUDO VM reaches the browser world host's goldens (vendor/golden.json):
+# every narrative from its input script (key presses), and two from the
+# VCIL v3 log the browser recorded (RFC 0010 §3.5: the acts are kind 4
+# command records). run.mjs checks that these equal golden.json, the scripts
+# equal narratives.json and the logs are what the browser records today.
+
+[build]
+# Build with ./build.sh in a univrs-dol checkout (the source uses worlds/lib).
+track = "dol"
+output = "vendor/orrery_choir.wasm"
+
+[run]
+script = "scripts/the-progression-turns.script.json"
+
+[[test.golden]]
+name = "the-progression-turns"
+script = "scripts/the-progression-turns.script.json"
+tick = 1289
+state_hash = "473bc386cefa9333c4822b2fb388dc304b53fa218ef044828fbf7c6c6eb2cfab"
+
+[[test.golden]]
+name = "tenderness-to-joy"
+script = "scripts/tenderness-to-joy.script.json"
+tick = 899
+state_hash = "80716e2baad0d68c0e7983bc9422a1ea946d0b930a5257780014ca228972b37c"
+
+[[test.golden]]
+name = "into-sadness"
+script = "scripts/into-sadness.script.json"
+tick = 1289
+state_hash = "164e27de71267191f0a10e8f1f21fdb3877622d2eacd994fe5b13f6c43d127ae"
+
+[[test.golden]]
+name = "the-full-choir"
+script = "scripts/the-full-choir.script.json"
+tick = 1499
+state_hash = "52fca420defa7328d4d388272b0f678fbcd1a99cbf48703cd2a5136bd94191be"
+
+[[test.golden]]
+name = "still-the-world"
+script = "scripts/still-the-world.script.json"
+tick = 899
+state_hash = "8baa9f8af5487703ac592ffca77d99141d574985008a17226ce78b86e27f8e5e"
+
+[[test.golden]]
+name = "tenderness-to-joy-replay"
+replay = "logs/tenderness-to-joy.vcil"
+tick = 899
+state_hash = "80716e2baad0d68c0e7983bc9422a1ea946d0b930a5257780014ca228972b37c"
+
+[[test.golden]]
+name = "the-full-choir-replay"
+replay = "logs/the-full-choir.vcil"
+tick = 1499
+state_hash = "52fca420defa7328d4d388272b0f678fbcd1a99cbf48703cd2a5136bd94191be"

@@ -1,0 +1,168 @@
+{
+ "format": "orrery-choir-narratives/1",
+ "note": "Each narrative is a recorded session: frames at 60 Hz, and keys pressed before a frame. A key press is an act: one command, applied at the next tick. The page's buttons press the same keys.",
+ "keys": {
+  "excite": 82,
+  "calmer": 81,
+  "settle": 79,
+  "trouble": 80,
+  "add-bass": 30,
+  "add-pads": 31,
+  "add-melody": 32,
+  "add-pulse": 33,
+  "remove-bass": 34,
+  "remove-pads": 35,
+  "remove-melody": 36,
+  "remove-pulse": 37,
+  "form": 17,
+  "still": 44,
+  "heart": 11
+ },
+ "narratives": [
+  {
+   "name": "the-progression-turns",
+   "says": "At rest, in tenderness: the chord turns every two bars, I, V, vi, IV and home, and every body follows it.",
+   "frames": 1290,
+   "at": {}
+  },
+  {
+   "name": "tenderness-to-joy",
+   "says": "Excite the choir four times: faster, louder, a brighter progression.",
+   "frames": 900,
+   "at": {
+    "60": [
+     "excite"
+    ],
+    "90": [
+     "excite"
+    ],
+    "120": [
+     "excite"
+    ],
+    "150": [
+     "excite"
+    ]
+   }
+  },
+  {
+   "name": "into-sadness",
+   "says": "Trouble it three times: the mode turns minor and the progression with it.",
+   "frames": 1290,
+   "at": {
+    "60": [
+     "trouble"
+    ],
+    "90": [
+     "trouble"
+    ],
+    "120": [
+     "trouble"
+    ]
+   }
+  },
+  {
+   "name": "the-full-choir",
+   "says": "Fill every section and excite it: a full downbeat thins the melody to stay within 64 notes, and says so.",
+   "frames": 1500,
+   "at": {
+    "10": [
+     "add-bass"
+    ],
+    "20": [
+     "add-bass"
+    ],
+    "30": [
+     "add-pads"
+    ],
+    "40": [
+     "add-pads"
+    ],
+    "50": [
+     "add-pads"
+    ],
+    "60": [
+     "add-pads"
+    ],
+    "70": [
+     "add-pads"
+    ],
+    "80": [
+     "add-pads"
+    ],
+    "90": [
+     "add-melody"
+    ],
+    "100": [
+     "add-melody"
+    ],
+    "110": [
+     "add-melody"
+    ],
+    "120": [
+     "add-melody"
+    ],
+    "130": [
+     "add-melody"
+    ],
+    "140": [
+     "add-melody"
+    ],
+    "150": [
+     "add-melody"
+    ],
+    "160": [
+     "add-melody"
+    ],
+    "170": [
+     "add-melody"
+    ],
+    "180": [
+     "add-melody"
+    ],
+    "190": [
+     "add-melody"
+    ],
+    "200": [
+     "add-melody"
+    ],
+    "210": [
+     "add-pulse"
+    ],
+    "220": [
+     "add-pulse"
+    ],
+    "230": [
+     "add-pulse"
+    ],
+    "240": [
+     "add-pulse"
+    ],
+    "250": [
+     "excite"
+    ],
+    "260": [
+     "excite"
+    ],
+    "270": [
+     "excite"
+    ],
+    "280": [
+     "excite"
+    ]
+   }
+  },
+  {
+   "name": "still-the-world",
+   "says": "No motion, no sound: still the world, then let it move again.",
+   "frames": 900,
+   "at": {
+    "300": [
+     "still"
+    ],
+    "600": [
+     "still"
+    ]
+   }
+  }
+ ]
+}

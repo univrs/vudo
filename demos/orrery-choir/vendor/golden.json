@@ -1,0 +1,45 @@
+{
+  "note": "Reached by the browser world host (demos/_shared) and by the VUDO VM: vudo.toml holds the same goldens, from each narrative's script and from two recorded logs. Sound hashes are checked in the browser only.",
+  "dol": "univrs/dol 821ac81a (main, dol#193: the Orrery Choir)",
+  "source": "orrery_choir.dol",
+  "source_sha256": "6f85944c22d7f6f03c616f64d19bd5f8e5c45caa8236f3b6bc23e636574264b9",
+  "wasm": "orrery_choir.wasm",
+  "wasm_sha256": "528042fd35b0094ca220ae5d265cfee1004b246b1185b328701e4134ab4c34f0",
+  "narratives": [
+    {
+      "name": "the-progression-turns",
+      "tick": 1289,
+      "state_hash": "473bc386cefa9333c4822b2fb388dc304b53fa218ef044828fbf7c6c6eb2cfab",
+      "sound_sha256": "c23f7ba115178fb1af730cd56cb11a4b347bca811ec7cef7e48a741a5ba3dcef",
+      "sound_count": 560
+    },
+    {
+      "name": "tenderness-to-joy",
+      "tick": 899,
+      "state_hash": "80716e2baad0d68c0e7983bc9422a1ea946d0b930a5257780014ca228972b37c",
+      "sound_sha256": "0bd870f3d47a9f5ab20bc59a1c606e924b50f5029cf2bda4f49a98364981b1c1",
+      "sound_count": 593
+    },
+    {
+      "name": "into-sadness",
+      "tick": 1289,
+      "state_hash": "164e27de71267191f0a10e8f1f21fdb3877622d2eacd994fe5b13f6c43d127ae",
+      "sound_sha256": "dfe22b22e7e8455580ad5df86ccb822224f34e385cb31ecfd08e2eb6dae8fe81",
+      "sound_count": 576
+    },
+    {
+      "name": "the-full-choir",
+      "tick": 1499,
+      "state_hash": "52fca420defa7328d4d388272b0f678fbcd1a99cbf48703cd2a5136bd94191be",
+      "sound_sha256": "5acd8dc71cb71d187613b40e14ca0e00be05b3eb90589b1fbe894ef8072588d1",
+      "sound_count": 1800
+    },
+    {
+      "name": "still-the-world",
+      "tick": 899,
+      "state_hash": "8baa9f8af5487703ac592ffca77d99141d574985008a17226ce78b86e27f8e5e",
+      "sound_sha256": "0b8973f52714eec4d24cf9d1fe33b10ddaa8522745bea0701c8c71bae38a55f4",
+      "sound_count": 245
+    }
+  ]
+}
