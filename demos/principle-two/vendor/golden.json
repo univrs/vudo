@@ -1,10 +1,10 @@
 {
   "note": "Reached by the browser world host (demos/_shared) and by the VUDO VM: vudo.toml holds the same goldens, from each narrative's script and from two recorded logs, and vudo_cli's world_run tests run `vudo test` on it. Sound hashes are checked in the browser only.",
-  "dol": "univrs/dol 2591fc40 (main, dol#187: acts are recorded commands)",
+  "dol": "univrs/dol 15d66c48 (main, dol#195: restored() calls ui_restored, no init tables, ADR-021)",
   "source": "principle_two.dol",
-  "source_sha256": "2055bd9f251835a73e1d53fc297710de625850581f8720b556303c6ada433d00",
+  "source_sha256": "83f017767158cd2a05d759a6db2bba7e66168dd9e98b8158a8f7d749a46f14dd",
   "wasm": "principle_two.wasm",
-  "wasm_sha256": "a8689cd5b7306338fa02faa0329441a540d64e68f7b166ca551f2ac4676228a4",
+  "wasm_sha256": "58c13a1c3fd22c08aa7d37399d2ae6ecb94e665b8220fa47a99ac023a17719a9",
   "narratives": [
     {
       "name": "the-chord-holds",
