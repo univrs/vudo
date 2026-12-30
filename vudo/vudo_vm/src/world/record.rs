@@ -178,6 +178,13 @@ pub struct SegmentStart {
 
 /// One segment of a recorded run: its core, and for every segment but the
 /// first the snapshot it starts from.
+///
+/// Sound after a cut (RFC 0010): a segment's events may play notes (0x8103)
+/// on an envelope (0x8101) or voice (0x8102) defined before its start. A host
+/// that plays a segment alone carries over, for each envelope and voice id,
+/// the last definition recorded in the earlier segments; the world and its
+/// hashes are unchanged. `tests/world_segments_principle_two.rs` checks it
+/// with an offline render.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     pub core: RunCore,

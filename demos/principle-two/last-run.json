@@ -5,8 +5,8 @@
   "passed": 34,
   "total": 34,
   "wasm": {
-    "sha256": "a8689cd5b7306338fa02faa0329441a540d64e68f7b166ca551f2ac4676228a4",
-    "bytes": 27530
+    "sha256": "58c13a1c3fd22c08aa7d37399d2ae6ecb94e665b8220fa47a99ac023a17719a9",
+    "bytes": 51159
   },
   "golden": {
     "tick": 599,
@@ -17,7 +17,7 @@
     {
       "name": "drift vendor/principle_two.dol",
       "ok": true,
-      "detail": "sha256 2055bd9f251835a73e1d53fc297710de625850581f8720b556303c6ada433d00"
+      "detail": "sha256 83f017767158cd2a05d759a6db2bba7e66168dd9e98b8158a8f7d749a46f14dd"
     },
     {
       "name": "drift univrs-dol:worlds/apps/principle_two.dol",
@@ -27,7 +27,7 @@
     {
       "name": "drift vendor/principle_two.wasm",
       "ok": true,
-      "detail": "sha256 a8689cd5b7306338fa02faa0329441a540d64e68f7b166ca551f2ac4676228a4"
+      "detail": "sha256 58c13a1c3fd22c08aa7d37399d2ae6ecb94e665b8220fa47a99ac023a17719a9"
     },
     {
       "name": "the wasm was built from the vendored source",
@@ -185,5 +185,5 @@
       "detail": "915 notes"
     }
   ],
-  "timestamp": "2026-12-26T04:49:22Z"
+  "timestamp": "2026-12-29T20:48:31Z"
 }
